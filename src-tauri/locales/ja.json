@@ -74,7 +74,6 @@
   "The restart limit must be between 1 and 20.": "再起動の上限は 1〜20 にしてください。",
   "The restart window must be between 1 minute and 4 hours.": "再起動の期間は 1 分〜4 時間にしてください。",
   "The close grace must be between 1 and 60 seconds.": "終了の猶予は 1〜60 秒にしてください。",
-  "Anti-AFK must press a key every 1 to 19 minutes.": "Anti-AFK のキー入力の間隔は 1〜19 分にしてください。",
   "The status summary must be off (0) or every 5 minutes to 24 hours.": "ステータスのまとめはオフ (0) か 5 分〜24 時間ごとにしてください。",
   "The timer must be off (0) or 1 to 168 hours.": "タイマーはオフ (0) か 1 ～ 168 時間にしてください。",
   "The launch delay must be between 2 and 60 seconds.": "起動の間隔は 2〜60 秒にしてください。",
@@ -99,7 +98,6 @@
   "**{name}**: restarted, it used too much memory.": "**{name}**: メモリの使いすぎで再起動しました。",
   "**{name}**: restarted on its timer.": "**{name}**: タイマーで再起動しました。",
   "**{name}**: restarted after it stopped responding.": "**{name}**: 応答しなくなったため再起動しました。",
-  "Windows is locked, so anti-AFK can't press keys: clients in a game will be disconnected for idling after 20 minutes. Unlock the PC to keep them in.": "Windows がロックされているため、Anti-AFK はキーを押せません。ゲーム中のクライアントは 20 分後に放置で切断されます。ゲームに残すには PC のロックを解除してください。",
   "Batch finished: {in_game} of {total} in game": "一括起動の完了: {total} 件中 {in_game} 件がゲーム中",
   ", {done} done": "、{done} 件完了",
   ", {failed} failed": "、{failed} 件失敗",
@@ -343,7 +341,6 @@
   "Minimize all": "すべて最小化",
   "Restore all": "すべて元に戻す",
   "Play all again": "すべてもう一度プレイ",
-  "Anti-AFK": "Anti-AFK",
   "Close all clients": "すべてのクライアントを閉じる",
   "Stop all Roblox": "すべての Roblox を停止",
   "Lock vault": "保管庫をロック",
@@ -407,5 +404,9 @@
   "Roblox has not finished starting. Open Smart Troubleshooter.": "Roblox has not finished starting. Open Smart Troubleshooter.",
   "Links must start with https:// and have no spaces.": "リンクは https:// で始まり、空白を含めないでください。",
   "Roblox wants human checks from several accounts in a row. Wait a few minutes.": "Roblox が複数のアカウントで続けてロボット確認を求めています。数分待ってください。",
-  "A VPN seems to be on, and Roblox refuses VPN addresses more often. Try without it, or leave Roblox and UnknownALT out of it (split tunneling).": "VPN がオンになっているようです。Roblox は VPN のアドレスを拒否しやすくなっています。VPN なしで試すか、Roblox と UnknownALT を VPN の対象から外してください (スプリットトンネリング)。"
+  "A VPN seems to be on, and Roblox refuses VPN addresses more often. Try without it, or leave Roblox and UnknownALT out of it (split tunneling).": "VPN がオンになっているようです。Roblox は VPN のアドレスを拒否しやすくなっています。VPN なしで試すか、Roblox と UnknownALT を VPN の対象から外してください (スプリットトンネリング)。",
+  "Idle reminders": "Idle reminders",
+  "Choose an idle reminder interval from 1 to 19 minutes.": "Choose an idle reminder interval from 1 to 19 minutes.",
+  "Windows is locked and local idle reminders are paused. Roblox can disconnect idle clients.": "Windows is locked and local idle reminders are paused. Roblox can disconnect idle clients.",
+  "Idle reminder for {count} Roblox session(s). Return to Roblox if you want to keep playing.": "Idle reminder for {count} Roblox session(s). Return to Roblox if you want to keep playing."
 }

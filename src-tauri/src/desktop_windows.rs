@@ -351,7 +351,7 @@ fn restrict_path(path: &Path, is_dir: bool) {
 
 /// The vault must stay open (no idle lock, no lock when Windows locks): a sign-in is under way (its
 /// cookie is encrypted when the window closes), or clients run that auto-rejoin, auto-restart,
-/// memory/timed restarts or anti-AFK look after.
+/// or memory/timed restarts look after.
 pub(crate) fn vault_held_open(app: &AppHandle) -> bool {
     let s = app.state::<App>();
     crate::webview::signing_in(app)
@@ -359,7 +359,7 @@ pub(crate) fn vault_held_open(app: &AppHandle) -> bool {
             && (s.db
                     .settings()
                     .inspect_err(|e| log::debug!("vault: could not read settings: {e}"))
-                    .is_ok_and(|v| v.auto_rejoin || v.auto_restart_on_crash || v.anti_afk.enabled || v.mem_restart_mb > 0 || v.restart_every_h > 0)))
+                    .is_ok_and(|v| v.auto_rejoin || v.auto_restart_on_crash || v.mem_restart_mb > 0 || v.restart_every_h > 0)))
 }
 
 /// Master-password mode: lock after the configured idle time.
@@ -724,7 +724,7 @@ fn close_action(to_tray: bool, supervising: bool, browse_open: bool) -> Close {
     }
 }
 
-/// Quitting would stop something UnknownAlt does for running clients: rejoin, restart, anti-AFK or
+/// Quitting would stop something UnknownAlt does for running clients: rejoin, restart, idle reminders or
 /// Discord alerts (and their CPU caps are lifted).
 fn supervising(s: &App, _v: &model::Settings) -> bool {
     s.tracker.list().iter().any(|i| !i.held && i.state != model::InstanceState::Exited)

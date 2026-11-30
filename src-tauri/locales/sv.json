@@ -74,7 +74,6 @@
   "The restart limit must be between 1 and 20.": "Omstartsgränsen måste vara mellan 1 och 20.",
   "The restart window must be between 1 minute and 4 hours.": "Omstartsfönstret måste vara mellan 1 minut och 4 timmar.",
   "The close grace must be between 1 and 60 seconds.": "Respiten vid stängning måste vara mellan 1 och 60 sekunder.",
-  "Anti-AFK must press a key every 1 to 19 minutes.": "Anti-AFK måste trycka på en tangent var 1:a till 19:e minut.",
   "The status summary must be off (0) or every 5 minutes to 24 hours.": "Statussammanfattningen måste vara av (0) eller var 5:e minut till var 24:e timme.",
   "The timer must be off (0) or 1 to 168 hours.": "Timern måste vara av (0) eller 1 till 168 timmar.",
   "The launch delay must be between 2 and 60 seconds.": "Startfördröjningen måste vara mellan 2 och 60 sekunder.",
@@ -99,7 +98,6 @@
   "**{name}**: restarted, it used too much memory.": "**{name}**: omstartad, den använde för mycket minne.",
   "**{name}**: restarted on its timer.": "**{name}**: omstartad av sin timer.",
   "**{name}**: restarted after it stopped responding.": "**{name}**: omstartad efter att den slutat svara.",
-  "Windows is locked, so anti-AFK can't press keys: clients in a game will be disconnected for idling after 20 minutes. Unlock the PC to keep them in.": "Windows är låst, så Anti-AFK kan inte trycka på tangenter: klienter i ett spel kopplas från för inaktivitet efter 20 minuter. Lås upp datorn för att hålla dem kvar.",
   "Batch finished: {in_game} of {total} in game": "Omgång slutförd: {in_game} av {total} i spel",
   ", {done} done": ", {done} klara",
   ", {failed} failed": ", {failed} misslyckades",
@@ -343,7 +341,6 @@
   "Minimize all": "Minimera alla",
   "Restore all": "Återställ alla",
   "Play all again": "Spela alla igen",
-  "Anti-AFK": "Anti-AFK",
   "Close all clients": "Stäng alla klienter",
   "Stop all Roblox": "Stoppa alla Roblox",
   "Lock vault": "Lås valvet",
@@ -419,5 +416,9 @@
   "Roblox has not finished starting. Open Smart Troubleshooter.": "Roblox has not finished starting. Open Smart Troubleshooter.",
   "Links must start with https:// and have no spaces.": "Länkar måste börja med https:// och får inte innehålla mellanslag.",
   "Roblox wants human checks from several accounts in a row. Wait a few minutes.": "Roblox vill ha en mänsklig kontroll från flera konton i rad. Vänta några minuter.",
-  "A VPN seems to be on, and Roblox refuses VPN addresses more often. Try without it, or leave Roblox and UnknownALT out of it (split tunneling).": "Det verkar som att en VPN är på, och Roblox nekar VPN-adresser oftare. Försök utan den, eller undanta Roblox och UnknownALT från den (delad tunnel)."
+  "A VPN seems to be on, and Roblox refuses VPN addresses more often. Try without it, or leave Roblox and UnknownALT out of it (split tunneling).": "Det verkar som att en VPN är på, och Roblox nekar VPN-adresser oftare. Försök utan den, eller undanta Roblox och UnknownALT från den (delad tunnel).",
+  "Idle reminders": "Idle reminders",
+  "Choose an idle reminder interval from 1 to 19 minutes.": "Choose an idle reminder interval from 1 to 19 minutes.",
+  "Windows is locked and local idle reminders are paused. Roblox can disconnect idle clients.": "Windows is locked and local idle reminders are paused. Roblox can disconnect idle clients.",
+  "Idle reminder for {count} Roblox session(s). Return to Roblox if you want to keep playing.": "Idle reminder for {count} Roblox session(s). Return to Roblox if you want to keep playing."
 }

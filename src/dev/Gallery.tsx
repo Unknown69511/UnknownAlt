@@ -222,7 +222,7 @@ export function Gallery() {
             <MenuSeparator />
             <MenuItem icon="x" danger onSelect={() => {}}>Force close</MenuItem>
           </Popover>
-          <Disclosure summary="More about anti-AFK">So Roblox doesn't disconnect idle clients after 20 minutes, each client in a game gets a key press.</Disclosure>
+          <Disclosure summary="More about idle reminders">Schedule a local reminder to return to an in-game client.</Disclosure>
           <div>
             <Button size="md" onClick={() => setOpen((o) => !o)}>{open ? "Collapse" : "Expand"}</Button>
             <Collapse open={open}>

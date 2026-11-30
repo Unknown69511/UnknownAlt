@@ -28,7 +28,7 @@ struct View {
     running: usize,
     /// Some client ended and is still listed: Play all again has something to start.
     ended: bool,
-    /// Anti-AFK is on (its tick).
+    /// Idle reminders are enabled.
     afk: bool,
     /// The menu's language (`i18n::current`).
     lang: &'static str,
@@ -151,7 +151,7 @@ fn menu(app: &AppHandle, v: &View) -> tauri::Result<Menu<Wry>> {
             &item("restore-all", &tr!("Restore all"), running)?,
             // The window does the starting (its launch queue and its rules); locked, it can't.
             &item("play-again", &tr!("Play all again"), v.ended && !v.locked)?,
-            &CheckMenuItem::with_id(app, "afk", tr!("Anti-AFK"), true, v.afk, None::<&str>)?,
+            &CheckMenuItem::with_id(app, "afk", tr!("Idle reminders"), true, v.afk, None::<&str>)?,
             &PredefinedMenuItem::separator(app)?,
             &item("close-all", &tr!("Close all clients"), running)?,
             &item("kill-all", &tr!("Stop all Roblox"), true)?,

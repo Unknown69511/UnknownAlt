@@ -74,7 +74,6 @@
   "The restart limit must be between 1 and 20.": "重启次数限制必须在 1 到 20 之间。",
   "The restart window must be between 1 minute and 4 hours.": "重启时间窗口必须在 1 分钟到 4 小时之间。",
   "The close grace must be between 1 and 60 seconds.": "关闭宽限期必须在 1 到 60 秒之间。",
-  "Anti-AFK must press a key every 1 to 19 minutes.": "防 AFK 的按键间隔必须为 1 到 19 分钟。",
   "The status summary must be off (0) or every 5 minutes to 24 hours.": "状态汇总必须关闭（0）或每 5 分钟到 24 小时发送一次。",
   "The timer must be off (0) or 1 to 168 hours.": "定时器必须关闭（0）或为 1 到 168 小时。",
   "The launch delay must be between 2 and 60 seconds.": "启动间隔必须在 2 到 60 秒之间。",
@@ -99,7 +98,6 @@
   "**{name}**: restarted, it used too much memory.": "**{name}**：已重启，内存占用过多。",
   "**{name}**: restarted on its timer.": "**{name}**：已按定时器重启。",
   "**{name}**: restarted after it stopped responding.": "**{name}**：停止响应后已重启。",
-  "Windows is locked, so anti-AFK can't press keys: clients in a game will be disconnected for idling after 20 minutes. Unlock the PC to keep them in.": "Windows 已锁定，防 AFK 无法按键：游戏中的客户端会在 20 分钟后因闲置被断开。解锁电脑才能让它们留在游戏中。",
   "Batch finished: {in_game} of {total} in game": "批量任务完成：{total} 个中 {in_game} 个进入游戏",
   ", {done} done": "，{done} 个完成",
   ", {failed} failed": "，{failed} 个失败",
@@ -343,7 +341,6 @@
   "Minimize all": "全部最小化",
   "Restore all": "全部还原",
   "Play all again": "全部重新开始游戏",
-  "Anti-AFK": "防 AFK",
   "Close all clients": "关闭所有客户端",
   "Stop all Roblox": "停止所有 Roblox",
   "Lock vault": "锁定保险库",
@@ -407,5 +404,9 @@
   "Roblox has not finished starting. Open Smart Troubleshooter.": "Roblox has not finished starting. Open Smart Troubleshooter.",
   "Links must start with https:// and have no spaces.": "链接必须以 https:// 开头且不能有空格。",
   "Roblox wants human checks from several accounts in a row. Wait a few minutes.": "Roblox 连续要求多个账号进行人机验证。请等待几分钟。",
-  "A VPN seems to be on, and Roblox refuses VPN addresses more often. Try without it, or leave Roblox and UnknownALT out of it (split tunneling).": "似乎开启了 VPN，而 Roblox 更常拒绝 VPN 地址。请关闭 VPN 再试，或将 Roblox 和 UnknownALT 排除在 VPN 之外（分离隧道）。"
+  "A VPN seems to be on, and Roblox refuses VPN addresses more often. Try without it, or leave Roblox and UnknownALT out of it (split tunneling).": "似乎开启了 VPN，而 Roblox 更常拒绝 VPN 地址。请关闭 VPN 再试，或将 Roblox 和 UnknownALT 排除在 VPN 之外（分离隧道）。",
+  "Idle reminders": "Idle reminders",
+  "Choose an idle reminder interval from 1 to 19 minutes.": "Choose an idle reminder interval from 1 to 19 minutes.",
+  "Windows is locked and local idle reminders are paused. Roblox can disconnect idle clients.": "Windows is locked and local idle reminders are paused. Roblox can disconnect idle clients.",
+  "Idle reminder for {count} Roblox session(s). Return to Roblox if you want to keep playing.": "Idle reminder for {count} Roblox session(s). Return to Roblox if you want to keep playing."
 }

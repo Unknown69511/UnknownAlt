@@ -1,22 +1,27 @@
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, type ManagementConfig, type Repair } from "../../api";
+import { api, asError, type ManagementConfig } from "../../api";
+import type { Diagnosis } from "../../bindings/Diagnosis";
+import type { RepairResult } from "../../bindings/RepairResult";
 import { t } from "../../i18n";
 import { Button } from "../../ui/Button";
 import { ConfirmDialog, Dialog } from "../../ui/Dialog";
-import { toast, toastError } from "../../ui/Toast";
+import { friendly, toast, toastError } from "../../ui/Toast";
 import { SettingRow } from "../settings/kit/SettingRow";
 
 const MANAGEMENT = ["management"] as const;
 const DIAGNOSIS = ["troubleshooter"] as const;
 const BACKUPS = ["automaticBackups"] as const;
 const useManagement = () => useQuery({ queryKey: MANAGEMENT, queryFn: api.managementStatus, refetchInterval: 2000, refetchIntervalInBackground: true });
-export const useDiagnosis = () => useQuery({ queryKey: DIAGNOSIS, queryFn: api.troubleshootDiagnose, refetchInterval: 10000 });
+export const useDiagnosis = (enabled: boolean, mode: "overview" | "repair") => useQuery({
+  queryKey: DIAGNOSIS, queryFn: api.troubleshootDiagnose, enabled, retry: false,
+  refetchInterval: (query) => mode === "overview" ? 15_000 :
+    query.state.data?.repairs.some((r) => r.status === "repairing" || r.retryIn > 0) ? 10_000 : false,
+});
 
 export function ClientManagementBar() {
   const qc = useQueryClient();
   const management = useManagement();
-  const diagnosis = useDiagnosis();
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
   const paused = management.data?.config.paused;
@@ -26,14 +31,13 @@ export function ClientManagementBar() {
     catch (e) { toastError(e); }
     finally { setBusy(false); }
   };
-  const count = diagnosis.data?.findings.length ?? 0;
   return <>
     <div className="flex flex-wrap items-center gap-2 px-4 py-2 border-b border-line" aria-label={t("management.title")}>
       <Button size="sm" disabled={busy || !management.data || paused} onClick={() => void pause(true)}>{t("management.pause")}</Button>
       <Button size="sm" disabled={busy || !management.data || !paused} onClick={() => void pause(false)}>{t("management.resume")}</Button>
       <span role="status" className="text-xs text-fg-2 flex-1 min-w-[160px]">{management.data?.reason ?? t("management.running")}{!!management.data?.waiting && ` · ${t("management.waiting", { count: management.data.waiting })}`}</span>
       {management.error && <button className="btn btn-sm" onClick={() => void management.refetch()}>{t("common.retry")}</button>}
-      <Button size="sm" onClick={() => setOpen(true)}>{t("troubleshooter.title")}{count > 0 ? ` (${count})` : ""}</Button>
+      <Button size="sm" onClick={() => setOpen(true)}>{t("troubleshooter.title")}</Button>
     </div>
     <TroubleshooterDialog open={open} onClose={() => setOpen(false)} />
   </>;
@@ -41,40 +45,73 @@ export function ClientManagementBar() {
 
 export function TroubleshooterDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const qc = useQueryClient();
-  const report = useDiagnosis();
-  const [confirm, setConfirm] = useState<Repair | null>(null);
-  const [busy, setBusy] = useState(false);
-  const repair = async (action: Repair, confirmed: boolean) => {
-    setBusy(true);
+  const report = useDiagnosis(open, "repair");
+  const [confirm, setConfirm] = useState<Diagnosis | null>(null);
+  const [pending, setPending] = useState<string | null>(null);
+  const [error, setError] = useState<RepairResult | null>(null);
+  const repair = async (finding: Diagnosis, confirmed: boolean) => {
+    if (!finding.fix || pending) return;
+    setPending(finding.id);
+    setError(null);
+    await qc.cancelQueries({ queryKey: DIAGNOSIS });
     try {
-      qc.setQueryData(DIAGNOSIS, await api.troubleshootFix(action, confirmed));
+      const next = await api.troubleshootFix(finding.id, finding.fix, confirmed);
+      await qc.cancelQueries({ queryKey: DIAGNOSIS });
+      qc.setQueryData(DIAGNOSIS, next);
       void qc.invalidateQueries({ queryKey: MANAGEMENT });
       void qc.invalidateQueries({ queryKey: BACKUPS });
-      toast(t("troubleshooter.rechecked"));
+    } catch (e) {
+      setError({ id: finding.id, title: finding.title, status: "failed", detail: friendly(asError(e)), nextAction: finding.solutions[0] ?? null, retryIn: 0 });
+      void qc.invalidateQueries({ queryKey: DIAGNOSIS });
+    } finally {
+      setPending(null);
       setConfirm(null);
-    } catch (e) { toastError(e); }
-    finally { setBusy(false); }
+    }
   };
+  const repairs = report.data?.repairs ?? [];
+  const busy = pending !== null || repairs.some((r) => r.status === "repairing");
+  const resultFor = (id: string) => error?.id === id ? error : repairs.find((r) => r.id === id);
+  const absent = repairs.filter((r) => !report.data?.findings.some((f) => f.id === r.id) && r.id !== error?.id);
+  if (error && !report.data?.findings.some((f) => f.id === error.id)) absent.push(error);
   return <>
     <Dialog open={open} onClose={onClose} title={t("troubleshooter.title")} width={720}>
       <div className="dlg-body flex flex-col gap-4 overflow-y-auto max-h-[65vh]">
         <p className="text-sm text-fg-2">{t("troubleshooter.local")}</p>
         {report.isPending && <p role="status">{t("troubleshooter.checking")}</p>}
         {report.error && <p role="alert">{t("troubleshooter.failed")}</p>}
-        {report.data?.findings.length === 0 && <p role="status">{t("troubleshooter.clear")}</p>}
-        {report.data?.findings.map((f) => <section key={f.id} className="panel p-3 flex flex-col gap-2">
-          <h3 className="font-semibold">{f.title}</h3>
-          <p className="text-sm text-fg-2">{f.cause}</p>
-          <ul className="list-disc pl-5 text-sm text-fg-2">{f.solutions.map((solution) => <li key={solution}>{solution}</li>)}</ul>
-          {f.fix && <Button size="sm" disabled={busy} onClick={() => f.needsConfirmation ? setConfirm(f.fix) : void repair(f.fix!, false)}>{t(f.needsConfirmation ? "troubleshooter.reviewFix" : "troubleshooter.fix")}</Button>}
+        {!busy && !report.isFetching && !report.isError && report.data?.findings.length === 0 && <p role="status">{t("troubleshooter.clear")}</p>}
+        {report.data?.findings.map((f) => {
+          const result = resultFor(f.id);
+          const status = pending === f.id ? "repairing" : result?.status === "resolved" ? "detected" : result?.status ?? "detected";
+          return <section key={f.id} className="panel p-3 flex flex-col gap-2">
+            <h3 className="font-semibold">{f.title}</h3>
+            <RepairOutcome status={status} result={status === result?.status ? result : undefined} />
+            <p className="text-sm text-fg-2">{f.cause}</p>
+            <ul className="list-disc pl-5 text-sm text-fg-2">{f.solutions.map((solution) => <li key={solution}>{solution}</li>)}</ul>
+            {f.fix && <Button size="sm" disabled={busy || !!result?.retryIn} onClick={() => f.needsConfirmation ? setConfirm(f) : void repair(f, false)}>{t(f.needsConfirmation ? "troubleshooter.reviewFix" : f.fix === "rescanInstallation" ? "troubleshooter.rescan" : "troubleshooter.fix")}</Button>}
+          </section>;
+        })}
+        {absent.map((result) => <section key={result.id} className="panel p-3">
+          <h3 className="font-semibold">{result.title}</h3>
+          <RepairOutcome status={result.status} result={result} />
         </section>)}
         {report.data && <ul className="text-xs text-fg-3">{report.data.checks.map((check) => <li key={check}>{check}</li>)}</ul>}
       </div>
-      <div className="dlg-foot"><Button size="md" disabled={busy || report.isFetching} onClick={() => void report.refetch()}>{t("troubleshooter.recheck")}</Button><Button size="md" onClick={onClose}>{t("common.close")}</Button></div>
+      <div className="dlg-foot"><Button size="md" disabled={busy || report.isFetching} onClick={() => { setError(null); void report.refetch(); }}>{t("troubleshooter.recheck")}</Button><Button size="md" onClick={onClose}>{t("common.close")}</Button></div>
     </Dialog>
     <ConfirmDialog open={confirm !== null} onClose={() => !busy && setConfirm(null)} onConfirm={() => confirm && void repair(confirm, true)} busy={busy}
       title={t("troubleshooter.confirmTitle")} text={t("troubleshooter.confirmText")} confirmLabel={t("troubleshooter.confirmRepair")} />
   </>;
+}
+
+function RepairOutcome({ status, result }: { status: "detected" | RepairResult["status"]; result?: RepairResult }) {
+  const label = { detected: "troubleshooter.detected", repairing: "troubleshooter.repairing", resolved: "troubleshooter.resolved", failed: "troubleshooter.repairFailed" } as const;
+  return <div role={status === "failed" ? "alert" : "status"} className="text-sm">
+    <strong className={status === "resolved" ? "text-ok" : status === "failed" ? "alert" : "text-fg-2"}>{t(label[status])}</strong>
+    {result && <p>{result.detail}</p>}
+    {result?.nextAction && <p className="text-fg-2">{t("troubleshooter.next", { action: result.nextAction })}</p>}
+    {!!result?.retryIn && <p className="text-fg-2">{t("troubleshooter.waitToRetry", { seconds: result.retryIn })}</p>}
+  </div>;
 }
 
 export function SmartQueueRow({ inFarm = false }: { inFarm?: boolean } = {}) {

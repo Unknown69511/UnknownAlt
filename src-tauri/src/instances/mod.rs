@@ -1,6 +1,5 @@
 //! Roblox clients UnknownALT started: the multi-instance lock, process tracking, log watching
-//! and closing. Nothing here reads or writes another process's memory or handles; anti-AFK
-//! (`afk`) presses a key the way a keyboard does.
+//! and closing. Idle reminders (`afk`) use tracked session state.
 
 pub mod afk;
 pub(crate) mod audio;

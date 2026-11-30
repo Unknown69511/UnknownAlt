@@ -74,7 +74,6 @@
   "The restart limit must be between 1 and 20.": "Batas mulai ulang harus antara 1 dan 20.",
   "The restart window must be between 1 minute and 4 hours.": "Rentang waktu mulai ulang harus antara 1 menit dan 4 jam.",
   "The close grace must be between 1 and 60 seconds.": "Tenggang penutupan harus antara 1 dan 60 detik.",
-  "Anti-AFK must press a key every 1 to 19 minutes.": "Anti-AFK harus menekan tombol setiap 1 sampai 19 menit.",
   "The status summary must be off (0) or every 5 minutes to 24 hours.": "Ringkasan status harus mati (0) atau setiap 5 menit sampai 24 jam.",
   "The timer must be off (0) or 1 to 168 hours.": "Timer harus mati (0) atau 1 sampai 168 jam.",
   "The launch delay must be between 2 and 60 seconds.": "Jeda peluncuran harus antara 2 dan 60 detik.",
@@ -99,7 +98,6 @@
   "**{name}**: restarted, it used too much memory.": "**{name}**: dimulai ulang, memakai terlalu banyak memori.",
   "**{name}**: restarted on its timer.": "**{name}**: dimulai ulang oleh timernya.",
   "**{name}**: restarted after it stopped responding.": "**{name}**: dimulai ulang setelah berhenti merespons.",
-  "Windows is locked, so anti-AFK can't press keys: clients in a game will be disconnected for idling after 20 minutes. Unlock the PC to keep them in.": "Windows terkunci, jadi Anti-AFK tidak bisa menekan tombol: klien dalam game akan diputus karena diam setelah 20 menit. Buka kunci PC agar mereka tetap di dalam game.",
   "Batch finished: {in_game} of {total} in game": "Batch selesai: {in_game} dari {total} dalam game",
   ", {done} done": ", {done} selesai",
   ", {failed} failed": ", {failed} gagal",
@@ -343,7 +341,6 @@
   "Minimize all": "Minimalkan semua",
   "Restore all": "Pulihkan semua",
   "Play all again": "Main semua lagi",
-  "Anti-AFK": "Anti-AFK",
   "Close all clients": "Tutup semua klien",
   "Stop all Roblox": "Hentikan semua Roblox",
   "Lock vault": "Kunci brankas",
@@ -407,5 +404,9 @@
   "Roblox has not finished starting. Open Smart Troubleshooter.": "Roblox has not finished starting. Open Smart Troubleshooter.",
   "Links must start with https:// and have no spaces.": "Tautan harus diawali https:// dan tanpa spasi.",
   "Roblox wants human checks from several accounts in a row. Wait a few minutes.": "Roblox meminta verifikasi manusia dari beberapa akun berturut-turut. Tunggu beberapa menit.",
-  "A VPN seems to be on, and Roblox refuses VPN addresses more often. Try without it, or leave Roblox and UnknownALT out of it (split tunneling).": "Sepertinya VPN sedang aktif, dan Roblox lebih sering menolak alamat VPN. Coba tanpa VPN, atau kecualikan Roblox dan UnknownALT darinya (split tunneling)."
+  "A VPN seems to be on, and Roblox refuses VPN addresses more often. Try without it, or leave Roblox and UnknownALT out of it (split tunneling).": "Sepertinya VPN sedang aktif, dan Roblox lebih sering menolak alamat VPN. Coba tanpa VPN, atau kecualikan Roblox dan UnknownALT darinya (split tunneling).",
+  "Idle reminders": "Idle reminders",
+  "Choose an idle reminder interval from 1 to 19 minutes.": "Choose an idle reminder interval from 1 to 19 minutes.",
+  "Windows is locked and local idle reminders are paused. Roblox can disconnect idle clients.": "Windows is locked and local idle reminders are paused. Roblox can disconnect idle clients.",
+  "Idle reminder for {count} Roblox session(s). Return to Roblox if you want to keep playing.": "Idle reminder for {count} Roblox session(s). Return to Roblox if you want to keep playing."
 }

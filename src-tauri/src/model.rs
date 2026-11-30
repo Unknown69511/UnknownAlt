@@ -106,7 +106,7 @@ pub struct AccountSummary {
 }
 
 /// What a running client was given by hand and its account keeps for the next one: its limits and
-/// whether anti-AFK presses keys in it.
+/// whether local idle reminders are enabled for it.
 #[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", default)]
 #[ts(export)]
@@ -562,8 +562,7 @@ pub enum FlagScope {
     Account,
 }
 
-/// Anti-AFK: every `interval_min` (1..=19) minutes each client in a game that hasn't opted out
-/// gets a key press (`instances::afk`).
+/// Local reminders for running sessions. The old setting name is retained in saved profiles.
 #[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", default)]
 #[ts(export)]
@@ -703,7 +702,7 @@ impl Default for DiscordRpc {
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum PingLevel {
-    /// Only urgent problems (crashes, gave up, breaker, anti-AFK blocked).
+    /// Only urgent problems (crashes, gave up, breaker, idle reminders paused by a Windows lock).
     #[default]
     Urgent,
     /// Also warnings (disconnects, hangs, sign-in trouble, PC alerts, batch failures).
@@ -1318,6 +1317,23 @@ pub enum InstanceState {
     Exited,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum IdleReminderStatus {
+    Off,
+    OptedOut,
+    Paused,
+    Held,
+    WaitingForGame,
+    WindowsLocked,
+    Sleeping,
+    IdleDisconnected,
+    #[default]
+    Unavailable,
+    Scheduled,
+}
+
 /// A Roblox client UnknownALT started and is following.
 #[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -1340,10 +1356,13 @@ pub struct Instance {
     /// How many auto-rejoins led to this client (0: launched by the user).
     pub rejoins: u32,
     pub limits: Limits,
-    /// Anti-AFK presses keys in it (when on in Settings); false: opted out.
+    /// Whether idle reminders are enabled for this client.
     pub anti_afk: bool,
-    /// Unix ms of its last anti-AFK key press.
+    /// Unix ms of its last local reminder. Ignore historical synthetic key timestamps.
+    #[serde(default, skip_deserializing)]
     pub afk_at: Option<i64>,
+    #[serde(default, skip_deserializing)]
+    pub afk_status: IdleReminderStatus,
     /// Held to `Settings.mem_throttle`'s CPU cap: its memory is over that limit.
     pub throttled: bool,
     /// Its window was made small by UnknownALT (`instance_micro`, `instances_tile`); "Normal size"
@@ -1370,7 +1389,7 @@ pub struct Instance {
     #[serde(default, skip_deserializing)]
     pub applied_limits: Limits,
     /// The user took control of it ("Take control"): until it closes or is given back, UnknownAlt doesn't
-    /// rejoin, restart, close, press anti-AFK keys in, limit or lay it out.
+    /// rejoin, restart, close, send idle reminders for, limit or lay it out.
     #[serde(default)]
     pub held: bool,
     /// A running process has not reached a game within the launch deadline. It remains tracked.

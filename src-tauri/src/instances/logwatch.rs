@@ -26,6 +26,8 @@ pub struct LogFacts {
     pub teleporting: bool,
     /// Disconnect / lost connection / kick after the latest join.
     pub disconnected: bool,
+    /// This disconnect includes Roblox’s idle reason (278).
+    pub idle_disconnected: bool,
     /// That disconnect was the player's own (`client_initiated`: Leave, or signed in elsewhere).
     pub left: bool,
     /// What the disconnect line said (`reason_of`: plain text only, no prefix).
@@ -298,6 +300,7 @@ pub fn parse_line(line: &str, facts: &mut LogFacts) {
             facts.in_game = false;
             facts.teleporting = false;
             facts.disconnected = false;
+            facts.idle_disconnected = false;
             facts.left = false;
             facts.auth_failed = false;
             facts.reason = None;
@@ -309,9 +312,12 @@ pub fn parse_line(line: &str, facts: &mut LogFacts) {
     } else if let Some(m) = DISCONNECTS.iter().find(|m| line.contains(*m)) {
         facts.disconnected = true;
         facts.left |= client_initiated(line);
-        // The first line that names a reason; "Time to disconnect ..." names none.
-        if !facts.reason.as_deref().is_some_and(names_reason) {
-            facts.reason = reason_of(line, m).or(facts.reason.take());
+        if let Some(reason) = reason_of(line, m) {
+            // A later log line can supply the idle code even if an earlier line named another reason.
+            facts.idle_disconnected |= logged_idle_code(&reason);
+            if !facts.reason.as_deref().is_some_and(names_reason) {
+                facts.reason = Some(reason);
+            }
         }
     } else if line.contains("challengedByGcs") {
         facts.challenged = true;
@@ -340,6 +346,11 @@ fn reason_of(line: &str, marker: &str) -> Option<String> {
     let end = rest.find(|c: char| !(c.is_ascii_alphanumeric() || " .,:;()_-".contains(c))).unwrap_or(rest.len());
     let text: String = rest[..end].trim_end().chars().take(160).collect();
     (!text.is_empty()).then_some(text)
+}
+
+pub fn logged_idle_code(reason: &str) -> bool {
+    let code = reason.split_once('(').map_or(reason, |(before, _)| before);
+    names_reason(code) && code.split(|c: char| !c.is_ascii_digit()).filter(|n| !n.is_empty()).next_back() == Some("278")
 }
 
 fn names_reason(text: &str) -> bool {
@@ -540,6 +551,12 @@ mod tests {
         let f = parsed(&[&line(&format!("[FLog::AppRemoteCheckStarterModule] BTID is overriden to {BTID}."))]);
         assert_eq!(f.browser_tracker_id, Some(BTID));
         assert!(parsed(&[&line("[FLog::Network] Sending disconnect with reason: 267")]).disconnected);
+        let idle = parsed(&[
+            &line("[FLog::Network] Disconnection Notification. Reason: 277"),
+            &line("[FLog::Network] Connection closed by server for reason: RCC: 278 (DisconnectIdle)"),
+        ]);
+        assert!(idle.idle_disconnected);
+        assert!(!logged_idle_code("Sending disconnect with reason: 2780"));
         assert!(parsed(&[&line("[FLog::Network] serverId: 10.9.2.90|51492")]).in_game);
         assert!(parsed(&[&line("[FLog::Something] reason: challengedByGcs")]).challenged);
         // Not a GUID: ignored.

@@ -74,7 +74,6 @@
   "The restart limit must be between 1 and 20.": "ขีดจำกัดการรีสตาร์ตต้องอยู่ระหว่าง 1 ถึง 20",
   "The restart window must be between 1 minute and 4 hours.": "ช่วงเวลารีสตาร์ตต้องอยู่ระหว่าง 1 นาทีถึง 4 ชั่วโมง",
   "The close grace must be between 1 and 60 seconds.": "เวลารอปิดต้องอยู่ระหว่าง 1 ถึง 60 วินาที",
-  "Anti-AFK must press a key every 1 to 19 minutes.": "กัน AFK ต้องกดปุ่มทุก 1 ถึง 19 นาที",
   "The status summary must be off (0) or every 5 minutes to 24 hours.": "สรุปสถานะต้องปิด (0) หรือทุก 5 นาทีถึง 24 ชั่วโมง",
   "The timer must be off (0) or 1 to 168 hours.": "ตัวจับเวลาต้องปิด (0) หรือ 1 ถึง 168 ชั่วโมง",
   "The launch delay must be between 2 and 60 seconds.": "การหน่วงเวลาเปิดเล่นต้องอยู่ระหว่าง 2 ถึง 60 วินาที",
@@ -99,7 +98,6 @@
   "**{name}**: restarted, it used too much memory.": "**{name}**: รีสตาร์ตแล้ว เพราะใช้หน่วยความจำมากเกินไป",
   "**{name}**: restarted on its timer.": "**{name}**: รีสตาร์ตตามตัวจับเวลา",
   "**{name}**: restarted after it stopped responding.": "**{name}**: รีสตาร์ตแล้วหลังไม่ตอบสนอง",
-  "Windows is locked, so anti-AFK can't press keys: clients in a game will be disconnected for idling after 20 minutes. Unlock the PC to keep them in.": "Windows ล็อกอยู่ กัน AFK จึงกดปุ่มไม่ได้: ไคลเอนต์ที่อยู่ในเกมจะถูกตัดการเชื่อมต่อเพราะไม่ได้ขยับหลังผ่านไป 20 นาที ปลดล็อกพีซีเพื่อให้ไคลเอนต์ยังอยู่ในเกม",
   "Batch finished: {in_game} of {total} in game": "เปิดเป็นชุดเสร็จแล้ว: อยู่ในเกม {in_game} จาก {total}",
   ", {done} done": ", เสร็จ {done}",
   ", {failed} failed": ", ล้มเหลว {failed}",
@@ -343,7 +341,6 @@
   "Minimize all": "ย่อทั้งหมด",
   "Restore all": "คืนค่าทั้งหมด",
   "Play all again": "เล่นทั้งหมดอีกครั้ง",
-  "Anti-AFK": "กัน AFK",
   "Close all clients": "ปิดไคลเอนต์ทั้งหมด",
   "Stop all Roblox": "หยุด Roblox ทั้งหมด",
   "Lock vault": "ล็อกตู้นิรภัย",
@@ -407,5 +404,9 @@
   "Roblox has not finished starting. Open Smart Troubleshooter.": "Roblox has not finished starting. Open Smart Troubleshooter.",
   "Links must start with https:// and have no spaces.": "ลิงก์ต้องขึ้นต้นด้วย https:// และไม่มีช่องว่าง",
   "Roblox wants human checks from several accounts in a row. Wait a few minutes.": "Roblox ต้องการตรวจสอบว่าเป็นมนุษย์จากหลายบัญชีติดต่อกัน รอสักครู่หนึ่ง",
-  "A VPN seems to be on, and Roblox refuses VPN addresses more often. Try without it, or leave Roblox and UnknownALT out of it (split tunneling).": "ดูเหมือนว่า VPN เปิดอยู่ และ Roblox ปฏิเสธที่อยู่ VPN บ่อยกว่า ลองโดยไม่ใช้ VPN หรือยกเว้น Roblox และ UnknownALT ออกจาก VPN (split tunneling)"
+  "A VPN seems to be on, and Roblox refuses VPN addresses more often. Try without it, or leave Roblox and UnknownALT out of it (split tunneling).": "ดูเหมือนว่า VPN เปิดอยู่ และ Roblox ปฏิเสธที่อยู่ VPN บ่อยกว่า ลองโดยไม่ใช้ VPN หรือยกเว้น Roblox และ UnknownALT ออกจาก VPN (split tunneling)",
+  "Idle reminders": "Idle reminders",
+  "Choose an idle reminder interval from 1 to 19 minutes.": "Choose an idle reminder interval from 1 to 19 minutes.",
+  "Windows is locked and local idle reminders are paused. Roblox can disconnect idle clients.": "Windows is locked and local idle reminders are paused. Roblox can disconnect idle clients.",
+  "Idle reminder for {count} Roblox session(s). Return to Roblox if you want to keep playing.": "Idle reminder for {count} Roblox session(s). Return to Roblox if you want to keep playing."
 }

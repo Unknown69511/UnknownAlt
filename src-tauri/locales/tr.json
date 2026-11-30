@@ -74,7 +74,6 @@
   "The restart limit must be between 1 and 20.": "Yeniden başlatma sınırı 1 ile 20 arasında olmalı.",
   "The restart window must be between 1 minute and 4 hours.": "Yeniden başlatma süresi 1 dakika ile 4 saat arasında olmalı.",
   "The close grace must be between 1 and 60 seconds.": "Kapanma payı 1 ile 60 saniye arasında olmalı.",
-  "Anti-AFK must press a key every 1 to 19 minutes.": "Anti-AFK, 1 ile 19 dakikada bir tuşa basmalı.",
   "The status summary must be off (0) or every 5 minutes to 24 hours.": "Durum özeti kapalı (0) veya 5 dakika ile 24 saat arası bir aralıkta olmalı.",
   "The timer must be off (0) or 1 to 168 hours.": "Zamanlayıcı kapalı (0) ya da 1 ile 168 saat arasında olmalı.",
   "The launch delay must be between 2 and 60 seconds.": "Başlatma gecikmesi 2 ile 60 saniye arasında olmalı.",
@@ -99,7 +98,6 @@
   "**{name}**: restarted, it used too much memory.": "**{name}**: yeniden başlatıldı, çok fazla bellek kullandı.",
   "**{name}**: restarted on its timer.": "**{name}**: zamanlayıcıyla yeniden başlatıldı.",
   "**{name}**: restarted after it stopped responding.": "**{name}**: yanıt vermeyi durdurduktan sonra yeniden başlatıldı.",
-  "Windows is locked, so anti-AFK can't press keys: clients in a game will be disconnected for idling after 20 minutes. Unlock the PC to keep them in.": "Windows kilitli, bu yüzden Anti-AFK tuşa basamıyor: oyundaki istemcilerin bağlantısı boşta kaldıkları için 20 dakika sonra kesilecek. Oyunda kalmaları için bilgisayarın kilidini açın.",
   "Batch finished: {in_game} of {total} in game": "Toplu başlatma bitti: {total} hesaptan {in_game} oyunda",
   ", {done} done": ", {done} tamamlandı",
   ", {failed} failed": ", {failed} başarısız",
@@ -343,7 +341,6 @@
   "Minimize all": "Tümünü küçült",
   "Restore all": "Tümünü geri yükle",
   "Play all again": "Tümünü tekrar oyna",
-  "Anti-AFK": "Anti-AFK",
   "Close all clients": "Tüm istemcileri kapat",
   "Stop all Roblox": "Tüm Roblox'u durdur",
   "Lock vault": "Kasayı kilitle",
@@ -419,5 +416,9 @@
   "Roblox has not finished starting. Open Smart Troubleshooter.": "Roblox has not finished starting. Open Smart Troubleshooter.",
   "Links must start with https:// and have no spaces.": "Bağlantılar https:// ile başlamalı ve boşluk içermemeli.",
   "Roblox wants human checks from several accounts in a row. Wait a few minutes.": "Roblox art arda birkaç hesaptan insan doğrulaması istiyor. Birkaç dakika bekle.",
-  "A VPN seems to be on, and Roblox refuses VPN addresses more often. Try without it, or leave Roblox and UnknownALT out of it (split tunneling).": "Görünüşe göre bir VPN açık ve Roblox VPN adreslerini daha sık reddediyor. VPN olmadan dene ya da Roblox ve UnknownALT'ı VPN dışında bırak (split tunneling)."
+  "A VPN seems to be on, and Roblox refuses VPN addresses more often. Try without it, or leave Roblox and UnknownALT out of it (split tunneling).": "Görünüşe göre bir VPN açık ve Roblox VPN adreslerini daha sık reddediyor. VPN olmadan dene ya da Roblox ve UnknownALT'ı VPN dışında bırak (split tunneling).",
+  "Idle reminders": "Idle reminders",
+  "Choose an idle reminder interval from 1 to 19 minutes.": "Choose an idle reminder interval from 1 to 19 minutes.",
+  "Windows is locked and local idle reminders are paused. Roblox can disconnect idle clients.": "Windows is locked and local idle reminders are paused. Roblox can disconnect idle clients.",
+  "Idle reminder for {count} Roblox session(s). Return to Roblox if you want to keep playing.": "Idle reminder for {count} Roblox session(s). Return to Roblox if you want to keep playing."
 }

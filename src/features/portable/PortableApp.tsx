@@ -110,7 +110,7 @@ function PortableShell() {
     </main> : view === "support" ? <main className="flex-1 overflow-auto p-4 space-y-3">
       <h2 className="text-xl font-semibold">Platform support</h2>
       <p>This build supports encrypted account archives, local snapshots, account profile links, Updates and Roblox game discovery.</p>
-      <p>Roblox sign-in and Browse, managed launches, Farm Control Center, client previews and limits, Audio Mixer, anti-AFK, session alerts and automatic app installation require the Windows EXE build.</p>
+      <p>Roblox sign-in and Browse, managed launches, Farm Control Center, client previews and limits, Audio Mixer, idle reminders, session alerts and automatic app installation require the Windows EXE build.</p>
       <p>macOS uses Keychain for the archive key. Linux requires an unlocked Secret Service keyring.</p>
     </main> : <main className="flex-1 min-h-0 overflow-auto p-4 space-y-3">
       <h2 className="text-xl font-semibold">Account archive</h2>

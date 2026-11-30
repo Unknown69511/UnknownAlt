@@ -2,13 +2,19 @@ import { useState } from "react";
 import "./dashboard.css";
 import { api, type Instance, type Limits } from "../../api";
 import { useInstances, useSettings } from "../../data";
-import { t } from "../../i18n";
+import { t, type Key } from "../../i18n";
 import { Disclosure } from "../../ui/Bits";
 import { NumberField, Segmented, Switch } from "../../ui/controls";
 import { Dialog } from "../../ui/Dialog";
 import { toast, toastError } from "../../ui/Toast";
 import { isRunning, uptime } from "../launch/Running";
 import { mb } from "../monitor/format";
+
+const IDLE_STATUS: Record<Instance["afkStatus"], Key> = {
+  off: "launch.limits.afkOff", optedOut: "idle.optedOut", paused: "idle.paused", held: "idle.held",
+  waitingForGame: "idle.waiting", windowsLocked: "idle.locked", sleeping: "idle.sleeping",
+  idleDisconnected: "idle.disconnected", unavailable: "idle.unavailable", scheduled: "idle.scheduled",
+};
 
 export const CAPS = [0, 50, 25, 10, 5];
 /** -1: the default from Settings; 0: never. */
@@ -42,7 +48,6 @@ function LimitsBody({ inst }: { inst: Instance }) {
       .then((count) => toast(t("launch.limits.appliedAll", { count })), toastError)
       .finally(() => setApplyingAll(false));
   };
-  const afk = useSettings().data?.antiAfk;
   const [trimming, setTrimming] = useState(false);
   const s = useSettings().data;
   const [winW, setWinW] = useState(s?.microWidth ?? 320);
@@ -125,7 +130,8 @@ function LimitsBody({ inst }: { inst: Instance }) {
         <span className="flex flex-col">
           <span>{t("launch.limits.antiAfk")}</span>
           <span className="text-xs text-fg-3">
-            {!afk?.enabled ? t("launch.limits.afkOff") : inst.afkAt !== null ? t("launch.limits.lastKey", { ago: uptime(inst.afkAt, Date.now()) }) : t("launch.limits.noKey")}
+            {t(IDLE_STATUS[inst.afkStatus])}
+            {inst.afkStatus === "scheduled" && inst.afkAt !== null && ` · ${t("launch.limits.lastReminder", { ago: uptime(inst.afkAt, Date.now()) })}`}
           </span>
         </span>
         <Switch label={t("launch.limits.antiAfkClient")} checked={inst.antiAfk} onChange={(on) => api.instanceSetAntiAfk(inst.id, on).catch(toastError)} />

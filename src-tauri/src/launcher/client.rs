@@ -58,7 +58,7 @@ pub fn find() -> Result<ClientExe> {
         .find(|p| p.is_file() && !in_store(p) && !crate::mods::is_ours(p))
         .or_else(|| newest(versions_dirs().iter().flat_map(|d| players_in(d)).filter(|(p, _)| !in_store(p))));
     let path = path.ok_or_else(|| {
-        log::warn!("no Roblox client: none in the registry (clientExe, roblox-player handler, version) or under {} (Store builds excluded)", versions_dirs().iter().map(|d| d.display().to_string()).collect::<Vec<_>>().join("; "));
+        log::debug!("No Roblox client detected in the registry or standard installation folders (Store builds excluded).");
         AppError::Invalid(tr!(
             "Roblox isn't installed. Install it from roblox.com, then try again. (The Microsoft Store version can't be used: install the one from roblox.com.)"
         ))

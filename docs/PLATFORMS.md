@@ -8,7 +8,7 @@ in-app Platform support page for the feature limits.
 | --- | --- | --- | --- |
 | Current Windows account data and settings | Yes | Separate app package. Back up before switching formats. | Import and re-export a password-protected `.unknownalt` archive |
 | Credential protection | DPAPI and optional master password | DPAPI and optional master password | macOS Keychain or Linux Secret Service holds the AES archive key |
-| Client launches, Farm Control Center, audio, previews, hotkeys, anti-AFK, Browse and sign-in | Yes | Present in the Windows executable. Package-specific behavior requires a signed installation test. | Unavailable |
+| Client launches, Farm Control Center, audio, previews, hotkeys, idle reminders, Browse and sign-in | Yes | Present in the Windows executable. Package-specific behavior requires a signed installation test. | Unavailable |
 | Troubleshooting, automatic backup and queue | Full Windows controls | Full Windows controls in the executable | Portable encrypted archive snapshots and retention. Windows client controls are unavailable. |
 | Updates page | Yes | Yes | Yes |
 | In-app verified EXE installation | Yes | Package distribution channel handles installation | Install the native package manually |

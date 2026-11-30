@@ -1,20 +1,19 @@
 //! Windows locking and going to sleep (`WM_WTSSESSION_CHANGE`, `WM_POWERBROADCAST`), followed on
 //! a thread with a hidden window of its own (a message-only window gets no power broadcasts).
 //! Then a master-password vault locks (`settings.lock_on_session_lock`) unless running clients
-//! hold it open (`vault_held_open`). While Windows is locked anti-AFK can't press keys (`locked`):
-//! it says so once on Discord.
+//! hold it open (`vault_held_open`). Idle reminders pause outside an unlocked desktop.
 
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use tauri::{AppHandle, Manager};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::RemoteDesktop::{
-    NOTIFY_FOR_THIS_SESSION, WTS_CURRENT_SESSION, WTS_SESSIONSTATE_LOCK, WTSFreeMemory, WTSINFOEXW, WTSQuerySessionInformationW,
+    NOTIFY_FOR_THIS_SESSION, WTS_CURRENT_SESSION, WTS_SESSIONSTATE_LOCK, WTS_SESSIONSTATE_UNLOCK, WTSFreeMemory, WTSINFOEXW, WTSQuerySessionInformationW,
     WTSRegisterSessionNotification, WTSSessionInfoEx,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW, MSG, PBT_APMSUSPEND, RegisterClassW, WINDOW_EX_STYLE, WINDOW_STYLE,
+    CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW, MSG, PBT_APMRESUMEAUTOMATIC, PBT_APMSUSPEND, RegisterClassW, WINDOW_EX_STYLE, WINDOW_STYLE,
     WM_POWERBROADCAST, WM_WTSSESSION_CHANGE, WNDCLASSW, WTS_SESSION_LOCK, WTS_SESSION_UNLOCK,
 };
 use windows::core::{PWSTR, w};
@@ -23,11 +22,37 @@ use crate::App;
 use crate::model::VaultMode;
 
 static LOCKED: AtomicBool = AtomicBool::new(false);
+static TRACKED: AtomicBool = AtomicBool::new(false);
+static ASLEEP: AtomicBool = AtomicBool::new(false);
+static REVISION: AtomicU64 = AtomicU64::new(0);
 static APP: OnceLock<AppHandle> = OnceLock::new();
 
-/// Windows is locked (the lock screen is up), as last told.
-pub fn locked() -> bool {
-    LOCKED.load(Ordering::Relaxed)
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ReminderSession { Unknown, Locked, Sleeping, Ready }
+
+pub fn reminder_session() -> ReminderSession {
+    if ASLEEP.load(Ordering::Acquire) {
+        ReminderSession::Sleeping
+    } else if !TRACKED.load(Ordering::Acquire) {
+        ReminderSession::Unknown
+    } else if LOCKED.load(Ordering::Acquire) {
+        ReminderSession::Locked
+    } else {
+        ReminderSession::Ready
+    }
+}
+
+pub fn revision() -> u64 { REVISION.load(Ordering::Acquire) }
+
+fn reminder_session_changed() {
+    REVISION.fetch_add(1, Ordering::Release);
+    crate::instances::afk::wake();
+}
+
+fn mark_locked(locked: bool) {
+    LOCKED.store(locked, Ordering::Release);
+    TRACKED.store(true, Ordering::Release);
+    reminder_session_changed();
 }
 
 /// Runs for the app's lifetime.
@@ -51,7 +76,7 @@ fn run() -> windows::core::Result<()> {
         let hwnd = CreateWindowExW(WINDOW_EX_STYLE(0), w!("unknownalt-session"), w!(""), WINDOW_STYLE(0), 0, 0, 0, 0, None, None, None, None)?;
         WTSRegisterSessionNotification(hwnd, NOTIFY_FOR_THIS_SESSION)?;
         // UnknownAlt can start on a locked PC (the watchdog restarts it in the tray).
-        LOCKED.store(locked_now(), Ordering::Relaxed);
+        if let Some(locked) = locked_now() { mark_locked(locked); }
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, None, 0, 0).as_bool() {
             DispatchMessageW(&msg);
@@ -60,17 +85,24 @@ fn run() -> windows::core::Result<()> {
     Ok(())
 }
 
-/// Whether the session is locked now (`WTSSessionInfoEx`); false when it can't be read.
-fn locked_now() -> bool {
+/// Whether the session is locked now (`WTSSessionInfoEx`); unknown when unreadable.
+fn locked_now() -> Option<bool> {
     let mut buf = PWSTR::null();
     let mut len = 0;
     // SAFETY: Windows allocates `buf` (a WTSINFOEXW) for this call; it's read, then freed.
     unsafe {
         if WTSQuerySessionInformationW(None, WTS_CURRENT_SESSION, WTSSessionInfoEx, &mut buf, &mut len).is_err() || buf.is_null() {
-            return false;
+            return None;
         }
-        let info = &*(buf.0 as *const WTSINFOEXW);
-        let locked = info.Level == 1 && info.Data.WTSInfoExLevel1.SessionFlags == WTS_SESSIONSTATE_LOCK as i32;
+        let locked = (len as usize >= size_of::<WTSINFOEXW>()).then(|| {
+            let info = &*(buf.0 as *const WTSINFOEXW);
+            if info.Level != 1 { return None; }
+            match info.Data.WTSInfoExLevel1.SessionFlags as u32 {
+                WTS_SESSIONSTATE_LOCK => Some(true),
+                WTS_SESSIONSTATE_UNLOCK => Some(false),
+                _ => None,
+            }
+        }).flatten();
         WTSFreeMemory(buf.0 as _);
         locked
     }
@@ -80,11 +112,19 @@ unsafe extern "system" fn on_message(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM)
     let what = w.0 as u32;
     match msg {
         WM_WTSSESSION_CHANGE if what == WTS_SESSION_LOCK => {
-            LOCKED.store(true, Ordering::Relaxed);
+            mark_locked(true);
             went_away(false);
         }
-        WM_WTSSESSION_CHANGE if what == WTS_SESSION_UNLOCK => LOCKED.store(false, Ordering::Relaxed),
-        WM_POWERBROADCAST if what == PBT_APMSUSPEND => went_away(true),
+        WM_WTSSESSION_CHANGE if what == WTS_SESSION_UNLOCK => mark_locked(false),
+        WM_POWERBROADCAST if what == PBT_APMSUSPEND => {
+            ASLEEP.store(true, Ordering::Release);
+            reminder_session_changed();
+            went_away(true);
+        }
+        WM_POWERBROADCAST if what == PBT_APMRESUMEAUTOMATIC => {
+            ASLEEP.store(false, Ordering::Release);
+            reminder_session_changed();
+        }
         _ => {}
     }
     // SAFETY: the default for every message (TRUE for a power broadcast).
@@ -111,7 +151,7 @@ fn went_away(asleep: bool) {
         log::info!("vault locked: Windows {}", if asleep { "goes to sleep" } else { "was locked" });
         crate::commands::lock_vault_now(app);
     }
-    if !asleep && v.anti_afk.enabled && !s.tracker.afk_clients().is_empty() {
+    if !asleep && v.anti_afk.enabled && s.tracker.has_reminder_clients() {
         crate::discord::afk_blocked(app);
     }
 }

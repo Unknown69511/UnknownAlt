@@ -74,7 +74,6 @@
   "The restart limit must be between 1 and 20.": "Лимит перезапусков — от 1 до 20.",
   "The restart window must be between 1 minute and 4 hours.": "Окно перезапусков — от 1 минуты до 4 часов.",
   "The close grace must be between 1 and 60 seconds.": "Время на закрытие — от 1 до 60 секунд.",
-  "Anti-AFK must press a key every 1 to 19 minutes.": "Анти-AFK должен нажимать клавишу каждые 1–19 минут.",
   "The status summary must be off (0) or every 5 minutes to 24 hours.": "Сводка статуса: 0 (выкл.) или каждые от 5 минут до 24 часов.",
   "The timer must be off (0) or 1 to 168 hours.": "Таймер должен быть выключен (0) или равен 1–168 часам.",
   "The launch delay must be between 2 and 60 seconds.": "Задержка запуска — от 2 до 60 секунд.",
@@ -99,7 +98,6 @@
   "**{name}**: restarted, it used too much memory.": "**{name}**: перезапущен, использовал слишком много памяти.",
   "**{name}**: restarted on its timer.": "**{name}**: перезапущен по таймеру.",
   "**{name}**: restarted after it stopped responding.": "**{name}**: перезапущен после зависания.",
-  "Windows is locked, so anti-AFK can't press keys: clients in a game will be disconnected for idling after 20 minutes. Unlock the PC to keep them in.": "Windows заблокирована, поэтому Анти-AFK не может нажимать клавиши: клиенты в игре будут отключены за бездействие через 20 минут. Разблокируйте ПК, чтобы они остались в игре.",
   "Batch finished: {in_game} of {total} in game": "Пакет завершён: в игре {in_game} из {total}",
   ", {done} done": ", готово: {done}",
   ", {failed} failed": ", с ошибкой: {failed}",
@@ -343,7 +341,6 @@
   "Minimize all": "Свернуть все",
   "Restore all": "Восстановить все",
   "Play all again": "Запустить все снова",
-  "Anti-AFK": "Анти-AFK",
   "Close all clients": "Закрыть все клиенты",
   "Stop all Roblox": "Остановить все Roblox",
   "Lock vault": "Заблокировать хранилище",
@@ -431,5 +428,9 @@
   "Roblox has not finished starting. Open Smart Troubleshooter.": "Roblox has not finished starting. Open Smart Troubleshooter.",
   "Links must start with https:// and have no spaces.": "Ссылки должны начинаться с https:// и не содержать пробелов.",
   "Roblox wants human checks from several accounts in a row. Wait a few minutes.": "Roblox требует проверку на человека у нескольких аккаунтов подряд. Подождите несколько минут.",
-  "A VPN seems to be on, and Roblox refuses VPN addresses more often. Try without it, or leave Roblox and UnknownALT out of it (split tunneling).": "Похоже, включён VPN, а Roblox чаще отклоняет VPN-адреса. Попробуйте без него или исключите из него Roblox и UnknownALT (раздельное туннелирование)."
+  "A VPN seems to be on, and Roblox refuses VPN addresses more often. Try without it, or leave Roblox and UnknownALT out of it (split tunneling).": "Похоже, включён VPN, а Roblox чаще отклоняет VPN-адреса. Попробуйте без него или исключите из него Roblox и UnknownALT (раздельное туннелирование).",
+  "Idle reminders": "Idle reminders",
+  "Choose an idle reminder interval from 1 to 19 minutes.": "Choose an idle reminder interval from 1 to 19 minutes.",
+  "Windows is locked and local idle reminders are paused. Roblox can disconnect idle clients.": "Windows is locked and local idle reminders are paused. Roblox can disconnect idle clients.",
+  "Idle reminder for {count} Roblox session(s). Return to Roblox if you want to keep playing.": "Idle reminder for {count} Roblox session(s). Return to Roblox if you want to keep playing."
 }

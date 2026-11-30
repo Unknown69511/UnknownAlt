@@ -3,6 +3,6 @@ import type { Limits } from "./Limits";
 
 /**
  * What a running client was given by hand and its account keeps for the next one: its limits and
- * whether anti-AFK presses keys in it.
+ * whether local idle reminders are enabled for it.
  */
 export type ClientPrefs = { limits: Limits, antiAfk: boolean, };

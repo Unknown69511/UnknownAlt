@@ -259,6 +259,7 @@ struct Entry {
     btid: i64,
     /// Start time of `inst.pid` when first seen (0: already gone), so a reused PID is not it.
     start_time: Option<u64>,
+    reminder_deadline: Option<std::time::Instant>,
     /// `inst.pid` is the client, not a bootstrapper standing in for it.
     adopted: bool,
     alive: bool,
@@ -363,6 +364,7 @@ impl Entry {
             inst,
             btid,
             start_time,
+            reminder_deadline: None,
             adopted,
             alive: true,
             log: None,
@@ -495,6 +497,7 @@ impl Tracker {
             limits: Default::default(),
             anti_afk: true,
             afk_at: None,
+            afk_status: Default::default(),
             throttled: false,
             micro: false,
             fps_cap: info.fps_cap,
@@ -526,7 +529,8 @@ impl Tracker {
             .filter_map(|e| {
                 let (_, start_time) = client_of(e)?;
                 let (log, facts) = (e.log.clone(), e.facts.clone());
-                Some(Saved { inst: e.inst.clone(), btid: e.btid, start_time, log, offset: e.offset, facts, in_game_at: e.in_game_at })
+                let inst = Instance { afk_at: None, afk_status: Default::default(), ..e.inst.clone() };
+                Some(Saved { inst, btid: e.btid, start_time, log, offset: e.offset, facts, in_game_at: e.in_game_at })
             })
             .collect()
     }
@@ -788,22 +792,66 @@ impl Tracker {
     pub fn set_anti_afk(&self, id: &str, on: bool) -> bool {
         let mut entries = self.entries();
         let Some(e) = entries.iter_mut().find(|e| e.inst.id == id && e.inst.state != InstanceState::Exited) else { return false };
-        e.inst.anti_afk = on;
+        if e.inst.anti_afk != on {
+            e.inst.anti_afk = on;
+            e.reminder_deadline = None;
+        }
         true
     }
 
-    /// Clients anti-AFK may press keys in: in a game, opted in, not being closed, the client itself
-    /// known. `since`: its last anti-AFK press, else when it reached the game.
-    pub fn afk_clients(&self) -> Vec<super::afk::AfkClient> {
-        if self.paused() { return Vec::new(); }
-        self.entries()
-            .iter()
-            .filter(|e| e.inst.state == InstanceState::InGame && e.inst.anti_afk && !e.inst.held && !e.closing)
-            .filter_map(|e| {
-                let (pid, _) = client_of(e)?;
-                Some(super::afk::AfkClient { id: e.inst.id.clone(), pid, since: e.inst.afk_at.or(e.in_game_at)? })
-            })
-            .collect()
+    /// Used by the session-lock alert. No allocation or window/process query is needed.
+    pub fn has_reminder_clients(&self) -> bool {
+        !self.paused() && self.entries().iter().any(|e| {
+            e.inst.anti_afk && !e.inst.held && !e.closing && !e.hung()
+                && e.inst.state == InstanceState::InGame && client_of(e).is_some()
+        })
+    }
+
+    /// Recompute each client's actual status and next deadline under the tracker lock.
+    pub fn schedule_reminders(
+        &self,
+        settings: Option<crate::model::AntiAfk>,
+        session: crate::session::ReminderSession,
+        now: std::time::Instant,
+        at: i64,
+        reset: bool,
+    ) -> (bool, usize, Option<std::time::Instant>) {
+        use crate::model::IdleReminderStatus as Status;
+        use crate::session::ReminderSession;
+        let paused = self.paused();
+        let (mut changed, mut due, mut next) = (false, 0, None);
+        for e in self.entries().iter_mut().filter(|e| e.inst.state != InstanceState::Exited) {
+            let idle = idle_disconnect(&e.facts) && e.inst.state == InstanceState::Disconnected;
+            let status = match settings.map(|v| v.enabled) {
+                _ if idle => Status::IdleDisconnected,
+                None => Status::Unavailable,
+                Some(false) => Status::Off,
+                Some(true) if !e.inst.anti_afk => Status::OptedOut,
+                Some(true) if paused => Status::Paused,
+                Some(true) if e.inst.held => Status::Held,
+                Some(true) if e.hung() => Status::Unavailable,
+                Some(true) if e.inst.state != InstanceState::InGame || e.closing || client_of(e).is_none() => Status::WaitingForGame,
+                Some(true) => match session {
+                    ReminderSession::Unknown => Status::Unavailable,
+                    ReminderSession::Locked => Status::WindowsLocked,
+                    ReminderSession::Sleeping => Status::Sleeping,
+                    ReminderSession::Ready => Status::Scheduled,
+                },
+            };
+            changed |= status != e.inst.afk_status;
+            e.inst.afk_status = status;
+            let every = settings.filter(|_| status == Status::Scheduled).map(super::afk::interval);
+            let (deadline, notify) = super::afk::deadline(e.reminder_deadline, now, every, reset);
+            e.reminder_deadline = deadline;
+            if notify {
+                due += 1;
+                e.inst.afk_at = Some(at);
+            }
+            if let Some(deadline) = deadline {
+                next = Some(next.map_or(deadline, |t: std::time::Instant| t.min(deadline)));
+            }
+        }
+        (changed || due != 0, due, next)
     }
 
     fn slots(&self) -> MutexGuard<'_, Vec<i64>> {
@@ -937,13 +985,6 @@ impl Tracker {
             .collect()
     }
 
-    /// Anti-AFK pressed a key in the client at `at` (unix ms).
-    pub fn mark_afk(&self, id: &str, at: i64) {
-        if let Some(e) = self.entries().iter_mut().find(|e| e.inst.id == id) {
-            e.inst.afk_at = Some(at);
-        }
-    }
-
     /// Running clients by (id, pid, start time, limits), for `Limiter::sync`.
     pub fn clients(&self) -> Vec<(String, u32, u64, Limits)> {
         self.entries()
@@ -1061,11 +1102,6 @@ impl Tracker {
                 e.rejoin_seen = true;
                 if let Some(cause) = e.cause() {
                     let i = &e.inst;
-                    // Kicked for idling: says whether anti-AFK's presses counted in this game.
-                    if e.facts.reason.as_deref().is_some_and(|r| r.ends_with(" 278")) {
-                        let last = i.afk_at.map_or_else(|| "never".into(), |t| format!("{} min ago", (crate::commands::now_ms() - t) / 60_000));
-                        log::warn!("instance {} kicked for idling (278); anti-AFK on for it: {}, its last press: {last}", i.id, i.anti_afk);
-                    }
                     // A server shutdown (288), a failed join (never reached InGame), or a repeated
                     // rejoin to a fixed job id falls back to the place instead of looping on a dead server.
                     let shutdown = e.facts.reason.as_deref().is_some_and(|r| r.ends_with(" 288"));
@@ -1499,13 +1535,14 @@ impl Tracker {
             let closing = e.closing && (e.adopted || !w.adopted);
             let old = std::mem::replace(e, w);
             e.closing = closing;
-            // set_rejoins / set_limits / give_up / set_anti_afk / mark_afk may have run since the
+            // set_rejoins / set_limits / give_up / set_anti_afk / schedule_reminders may have run since the
             // copy was taken.
             e.inst.rejoins = old.inst.rejoins;
             // A Take control click can arrive while process/log I/O runs outside the lock.
             e.inst.held = old.inst.held;
             (e.inst.limits, e.inst.applied_limits) = (old.inst.limits, old.inst.applied_limits);
-            (e.inst.anti_afk, e.inst.afk_at) = (old.inst.anti_afk, old.inst.afk_at);
+            (e.inst.anti_afk, e.inst.afk_at, e.inst.afk_status, e.reminder_deadline) =
+                (old.inst.anti_afk, old.inst.afk_at, old.inst.afk_status, old.reminder_deadline);
             (e.inst.throttled, e.inst.micro, e.inst.micro_size, e.window_seen) = (old.inst.throttled, old.inst.micro, old.inst.micro_size, old.window_seen);
             (e.gave_up, e.relaunching) = (old.gave_up, old.relaunching);
             (e.inst.relaunching, e.inst.relaunch_problem) = (old.inst.relaunching, old.inst.relaunch_problem.clone());
@@ -1517,7 +1554,7 @@ impl Tracker {
             if let Some(kind) = settle(e, now) {
                 self.crashes.lock().unwrap_or_else(|e| e.into_inner()).push(ended(e, kind, now));
             }
-            if e.inst != old.inst {
+            if e.inst != old.inst || e.facts.idle_disconnected != old.facts.idle_disconnected {
                 moved.push(Transition { before: old.inst, after: e.inst.clone(), first_game: !had_game && e.in_game_at.is_some(), reason: e.facts.reason.clone() });
             }
         }
@@ -1639,7 +1676,7 @@ pub struct Rejoin {
 /// Never when the player left (reason 285 / 273) or another client replaced it. `by_itself`: it
 /// ended with the "Closed unexpectedly" note (`Entry::by_itself`).
 pub fn wants_rejoin(inst: &Instance, facts: &LogFacts, hung: bool, by_itself: bool) -> Option<CrashKind> {
-    if facts.left || facts.replaced {
+    if facts.left || facts.replaced || idle_disconnect(facts) {
         return None;
     }
     match inst.state {
@@ -1651,6 +1688,10 @@ pub fn wants_rejoin(inst: &Instance, facts: &LogFacts, hung: bool, by_itself: bo
         InstanceState::Disconnected if inst.note.is_none() => Some(CrashKind::Disconnect),
         _ => None,
     }
+}
+
+fn idle_disconnect(facts: &LogFacts) -> bool {
+    facts.disconnected && (facts.idle_disconnected || facts.reason.as_deref().is_some_and(logwatch::logged_idle_code))
 }
 
 /// How a client that just ended ended, when badly: hung, disconnected by Roblox, or gone by
@@ -2026,7 +2067,7 @@ mod tests {
             e.inst.anti_afk=true;settle(e,start+1000);
         }
         let before=t.get(&id).unwrap();t.set_paused(true);
-        assert!(t.afk_clients().is_empty() && t.slotted().is_empty() && t.take_rejoins().is_empty());
+        assert!(!t.has_reminder_clients() && t.slotted().is_empty() && t.take_rejoins().is_empty());
         assert!(t.close_due(1,start+7_200_000,&[]).is_empty());
         assert!(t.mark_restart(&id,Some(CrashKind::Mem)).is_none());
         assert_eq!(t.get(&id).unwrap().pid,before.pid);
@@ -2034,8 +2075,8 @@ mod tests {
         assert_eq!(t.free(&[],start+200_000),[id.clone()]);
         assert!(t.set_held(&id,true));t.set_paused(false);
         assert!(t.get(&id).unwrap().held,"Resume All preserves an individual Take control choice");
-        assert!(t.afk_clients().is_empty());
-        t.set_held(&id,false);assert!(!t.afk_clients().is_empty());
+        assert!(!t.has_reminder_clients());
+        t.set_held(&id,false);assert!(t.has_reminder_clients());
     }
 
     #[test]
@@ -2389,6 +2430,33 @@ mod tests {
     }
 
     #[test]
+    fn reminders_are_per_client_and_suspended_for_locked_or_paused_sessions() {
+        use crate::{model::{AntiAfk, IdleReminderStatus as Status}, session::ReminderSession};
+        use std::time::Instant;
+        let t = Tracker::new();
+        let now = Instant::now();
+        let first = t.register(&LaunchInfo { pid_start: Some(1), ..info(100, 0, false) }, target()).id;
+        let opts = Some(AntiAfk { enabled: true, interval_min: 1 });
+        t.entries()[0].inst.state = InGame;
+        let run = |seconds, session| t.schedule_reminders(opts, session, now + Duration::from_secs(seconds), seconds as i64, false);
+        assert_eq!(run(0, ReminderSession::Ready).1, 0);
+        let second = t.register(&LaunchInfo { account_id: 2, pid_start: Some(1), ..info(200, 0, false) }, target()).id;
+        t.entries()[1].inst.state = InGame;
+        run(30, ReminderSession::Ready);
+        assert_eq!(run(60, ReminderSession::Ready).1, 1);
+        assert_eq!(t.get(&first).unwrap().afk_at, Some(60));
+        assert_eq!(t.get(&second).unwrap().afk_at, None);
+        assert!(t.set_held(&first, true));
+        assert_eq!(run(89, ReminderSession::Locked).1, 0);
+        assert_eq!(t.get(&first).unwrap().afk_status, Status::Held);
+        assert_eq!(t.get(&second).unwrap().afk_status, Status::WindowsLocked);
+        assert_eq!(run(150, ReminderSession::Ready).1, 0);
+        t.set_paused(true);
+        assert_eq!(run(300, ReminderSession::Ready).1, 0);
+        assert_eq!(t.get(&second).unwrap().afk_status, Status::Paused);
+    }
+
+    #[test]
     fn follows_a_client_from_start_to_exit() {
         let dir = temp_dir();
         let t = Tracker::new();
@@ -2413,17 +2481,22 @@ mod tests {
         assert!(!poll(start + 4_000).is_empty());
         let i = t.get(&id).unwrap();
         assert_eq!((i.state, i.job_id.as_deref(), i.place_id), (InGame, Some("0d6c3f4e-5b2a-4c1d-9e8f-7a6b5c4d3e2f"), Some(1818)));
-        // In a game: anti-AFK may press keys in it, counting from when it got there.
-        assert_eq!(t.afk_clients().iter().map(|c| (c.pid, c.since)).collect::<Vec<_>>(), [(100, start + 4_000)]);
-        t.mark_afk(&id, start + 4_500);
-        assert_eq!(t.afk_clients()[0].since, start + 4_500);
-        assert!(t.set_anti_afk(&id, false) && t.afk_clients().is_empty());
+        use crate::{model::IdleReminderStatus, session::ReminderSession};
+        let tick = std::time::Instant::now();
+        let every = std::time::Duration::from_secs(60);
+        let reminder = Some(crate::model::AntiAfk { enabled: true, interval_min: 1 });
+        assert!(t.has_reminder_clients());
+        assert_eq!(t.schedule_reminders(reminder, ReminderSession::Ready, tick, start + 4_000, false).1, 0);
+        assert_eq!(t.get(&id).unwrap().afk_status, IdleReminderStatus::Scheduled);
+        assert_eq!(t.schedule_reminders(reminder, ReminderSession::Ready, tick + every, start + 4_500, false).1, 1);
+        assert_eq!(t.schedule_reminders(reminder, ReminderSession::Ready, tick + every, start + 4_500, false).1, 0);
+        assert!(t.set_anti_afk(&id, false) && !t.has_reminder_clients());
 
         append(&log, &["[FLog::Network] Disconnection Notification. Reason: 267".into()]);
         let moved = poll(start + 5_000);
         assert_eq!(moved.iter().map(|m| (m.before.state, m.after.state)).collect::<Vec<_>>(), [(InGame, Disconnected)]);
         assert_eq!(state(&t, &id).0, Disconnected);
-        // The opt-out and the last press outlive the poll.
+        // The opt-out and the last reminder outlive the poll.
         assert_eq!(t.get(&id).map(|i| (i.anti_afk, i.afk_at)), Some((false, Some(start + 4_500))));
 
         // Reached the game, so a vanished process is gone at once.
@@ -2789,6 +2862,10 @@ mod tests {
         // What `settle` sets for a client that ended with that note.
         let wants_rejoin = |i: &Instance, f: &LogFacts, hung| wants_rejoin(i, f, hung, i.state == Exited && i.note.as_deref() == Some(UNEXPECTED));
         assert_eq!(wants_rejoin(&inst(Disconnected, None), &kicked, false), Some(Disconnect));
+        let mut idle = kicked.clone();
+        idle.reason = Some("Connection closed by server for reason: RCC: 278 (DisconnectIdle)".into());
+        assert_eq!(wants_rejoin(&inst(Disconnected, None), &idle, false), None);
+        assert_eq!(wants_rejoin(&inst(Exited, Some(UNEXPECTED)), &idle, false), None);
         assert_eq!(wants_rejoin(&inst(Exited, Some(UNEXPECTED)), &kicked, false), Some(Disconnect), "closed by itself after the kick");
         assert_eq!(wants_rejoin(&inst(Disconnected, None), &facts(true, true), false), None, "the player left");
         assert_eq!(wants_rejoin(&inst(Exited, Some(UNEXPECTED)), &facts(true, true), false), None, "left, then closed");
@@ -2895,11 +2972,11 @@ mod tests {
         let procs = Fake::new(&[(100, secs)]);
         let poll = |now: i64| t.poll(Some(&dir), &procs, &user_of, now);
         poll(start + 1_000);
-        assert_eq!(t.afk_clients().len(), 1);
+        assert!(t.has_reminder_clients());
 
         assert!(t.set_held(&id, true));
         assert!(t.first_in_game(&|_| true).is_empty(), "no launch steps");
-        assert!(t.afk_clients().is_empty(), "no anti-AFK");
+        assert!(!t.has_reminder_clients(), "no anti-AFK");
         assert_eq!(t.free(&[], start + 1_000), std::slice::from_ref(&id), "no limits, no timers");
         append(&log, &["[FLog::Network] Sending disconnect with reason: 267".into()]);
         poll(start + 2_000);

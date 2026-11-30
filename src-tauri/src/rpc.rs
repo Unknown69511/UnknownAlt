@@ -436,6 +436,7 @@ mod tests {
             limits: Limits::default(),
             anti_afk: true,
             afk_at: None,
+            afk_status: Default::default(),
             throttled: false,
             micro: false,
             fps_cap: None,

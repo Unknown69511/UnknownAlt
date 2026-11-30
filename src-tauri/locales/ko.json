@@ -74,7 +74,6 @@
   "The restart limit must be between 1 and 20.": "재시작 한도는 1~20이어야 해요.",
   "The restart window must be between 1 minute and 4 hours.": "재시작 기간은 1분~4시간이어야 해요.",
   "The close grace must be between 1 and 60 seconds.": "종료 유예는 1~60초여야 해요.",
-  "Anti-AFK must press a key every 1 to 19 minutes.": "잠수 방지 키 입력 간격은 1~19분이어야 해요.",
   "The status summary must be off (0) or every 5 minutes to 24 hours.": "상태 요약은 끔(0) 또는 5분~24시간 간격이어야 해요.",
   "The timer must be off (0) or 1 to 168 hours.": "타이머는 끄거나(0) 1~168시간이어야 해요.",
   "The launch delay must be between 2 and 60 seconds.": "실행 지연은 2~60초여야 해요.",
@@ -99,7 +98,6 @@
   "**{name}**: restarted, it used too much memory.": "**{name}**: 메모리를 너무 많이 써서 재시작했어요.",
   "**{name}**: restarted on its timer.": "**{name}**: 타이머로 재시작했어요.",
   "**{name}**: restarted after it stopped responding.": "**{name}**: 응답이 없어서 재시작했어요.",
-  "Windows is locked, so anti-AFK can't press keys: clients in a game will be disconnected for idling after 20 minutes. Unlock the PC to keep them in.": "Windows가 잠겨 있어서 잠수 방지가 키를 누를 수 없어요. 게임 중인 클라이언트는 20분 뒤 잠수로 연결이 끊겨요. 계속 접속해 두려면 PC 잠금을 해제하세요.",
   "Batch finished: {in_game} of {total} in game": "일괄 실행 완료: {total}개 중 {in_game}개 게임 중",
   ", {done} done": ", {done}개 완료",
   ", {failed} failed": ", {failed}개 실패",
@@ -343,7 +341,6 @@
   "Minimize all": "모두 최소화",
   "Restore all": "모두 복원",
   "Play all again": "모두 다시 플레이",
-  "Anti-AFK": "잠수 방지",
   "Close all clients": "모든 클라이언트 닫기",
   "Stop all Roblox": "모든 Roblox 중지",
   "Lock vault": "금고 잠그기",
@@ -407,5 +404,9 @@
   "Roblox has not finished starting. Open Smart Troubleshooter.": "Roblox has not finished starting. Open Smart Troubleshooter.",
   "Links must start with https:// and have no spaces.": "링크는 https://로 시작하고 공백이 없어야 해요.",
   "Roblox wants human checks from several accounts in a row. Wait a few minutes.": "Roblox가 여러 계정에 연달아 사람 확인을 요구해요. 몇 분 기다리세요.",
-  "A VPN seems to be on, and Roblox refuses VPN addresses more often. Try without it, or leave Roblox and UnknownALT out of it (split tunneling).": "VPN이 켜져 있는 것 같습니다. Roblox는 VPN 주소를 더 자주 거부합니다. VPN 없이 시도하거나 Roblox와 UnknownALT를 VPN에서 제외하세요(스플릿 터널링)."
+  "A VPN seems to be on, and Roblox refuses VPN addresses more often. Try without it, or leave Roblox and UnknownALT out of it (split tunneling).": "VPN이 켜져 있는 것 같습니다. Roblox는 VPN 주소를 더 자주 거부합니다. VPN 없이 시도하거나 Roblox와 UnknownALT를 VPN에서 제외하세요(스플릿 터널링).",
+  "Idle reminders": "Idle reminders",
+  "Choose an idle reminder interval from 1 to 19 minutes.": "Choose an idle reminder interval from 1 to 19 minutes.",
+  "Windows is locked and local idle reminders are paused. Roblox can disconnect idle clients.": "Windows is locked and local idle reminders are paused. Roblox can disconnect idle clients.",
+  "Idle reminder for {count} Roblox session(s). Return to Roblox if you want to keep playing.": "Idle reminder for {count} Roblox session(s). Return to Roblox if you want to keep playing."
 }

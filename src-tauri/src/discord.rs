@@ -133,7 +133,7 @@ pub enum Event {
     GaveUp { name: String, reason: String },
     BatchDone { total: usize, in_game: usize, done: usize, failed: usize },
     Status { in_game: usize, disconnected: usize, given_up: usize, ram_mb: f64, cpu_pct: Option<f64> },
-    /// Windows was locked while anti-AFK looks after clients: it can't press keys until unlocked.
+    /// Windows locked while reminders were scheduled.
     AfkBlocked,
 }
 
@@ -218,7 +218,7 @@ impl Event {
             // Why a batch stopped early is left out: that text names accounts by alias, also muted ones.
             Self::AfkBlocked => format!(
                 "🔒 {}",
-                tr!("Windows is locked, so anti-AFK can't press keys: clients in a game will be disconnected for idling after 20 minutes. Unlock the PC to keep them in.")
+                tr!("Windows is locked and local idle reminders are paused. Roblox can disconnect idle clients.")
             ),
             Self::BatchDone { total, in_game, done, failed } => {
                 let mut s = format!("🚀 {}", tr!("Batch finished: {in_game} of {total} in game", in_game = in_game, total = total));
@@ -666,7 +666,7 @@ pub fn configured(s: &App) -> bool {
     v
 }
 
-/// Windows was locked while anti-AFK looks after clients (`session`).
+/// Windows was locked while idle reminders were scheduled (`session`).
 pub fn afk_blocked(app: &AppHandle) {
     notify(app, Event::AfkBlocked);
 }
@@ -926,6 +926,7 @@ mod tests {
             limits: Default::default(),
             anti_afk: true,
             afk_at: None,
+            afk_status: Default::default(),
             throttled: false,
             micro: false,
             fps_cap: None,

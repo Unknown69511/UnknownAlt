@@ -8,8 +8,8 @@
 //! what may pass by itself (no network, Roblox down, a batch, a locked vault) is tried again for
 //! `RETRY_FOR`: a short outage disconnects every client at once, and must not end them all.
 
-use std::collections::VecDeque;
-use std::sync::Mutex;
+use std::collections::{HashMap, VecDeque};
+use std::sync::{Arc, LazyLock, Mutex};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
@@ -43,6 +43,7 @@ static RECENT: Mutex<RecentStore> = Mutex::new(RecentStore { loaded: false, entr
 const RETRY_FOR: Duration = Duration::from_secs(60 * 60);
 /// Wakes the relaunches waiting to try again (`retry_now`).
 static RETRY_NOW: tokio::sync::Notify = tokio::sync::Notify::const_new();
+static CLIENT_RETRIES: LazyLock<Mutex<HashMap<String, Arc<tokio::sync::Notify>>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 /// One `launcher::launch_check` at a time, outside `TURN`, so a slow network holds up no launches.
 static CHECK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 /// When clients waiting for that were last mentioned, and how often: an outage holds up all of them.
@@ -95,9 +96,12 @@ pub fn handle(app: &AppHandle, rejoins: Vec<Rejoin>) {
         }
         let user_id = account.map(|a| a.user_id);
         let app = app.clone();
+        let retry = Arc::new(tokio::sync::Notify::new());
+        CLIENT_RETRIES.lock().unwrap_or_else(|e| e.into_inner()).insert(r.from.clone(), retry.clone());
         tauri::async_runtime::spawn(async move {
             let from = r.from.clone();
-            rejoin(&app, r, user_id).await;
+            rejoin(&app, r, user_id, &retry).await;
+            CLIENT_RETRIES.lock().unwrap_or_else(|e| e.into_inner()).remove(&from);
             app.state::<App>().tracker.end_relaunch(&from);
             commands::instances_changed(&app);
         });
@@ -107,6 +111,19 @@ pub fn handle(app: &AppHandle, rejoins: Vec<Rejoin>) {
 /// Relaunches waiting to try again do so now, say once the network is back.
 pub fn retry_now() {
     RETRY_NOW.notify_waiters();
+}
+
+/// Wakes existing recovery for the affected clients without nudging other accounts.
+pub fn retry_clients(ids: &[String]) -> bool {
+    let retries = CLIENT_RETRIES.lock().unwrap_or_else(|e| e.into_inner());
+    let mut any = false;
+    for id in ids {
+        if let Some(retry) = retries.get(id) {
+            retry.notify_one();
+            any = true;
+        }
+    }
+    any
 }
 
 /// `enabled` for `r`, under its account's own performance profile (it can set the memory limit).
@@ -125,7 +142,7 @@ fn enabled(v: &Settings, cause: CrashKind) -> bool {
     }
 }
 
-async fn rejoin(app: &AppHandle, r: Rejoin, user_id: Option<i64>) {
+async fn rejoin(app: &AppHandle, r: Rejoin, user_id: Option<i64>, retry: &tokio::sync::Notify) {
     let s = app.state::<App>();
     let v = s.db.settings().unwrap_or_else(|e| {
         log::warn!("auto-rejoin of instance {}: could not read settings, using defaults: {e}", r.from);
@@ -140,7 +157,10 @@ async fn rejoin(app: &AppHandle, r: Rejoin, user_id: Option<i64>) {
     let mut press = RETRY_NOW.notified();
     loop {
         // Ok: `retry_now`; Err: the wait is over.
-        let _ = tokio::time::timeout(wait, press).await;
+        tokio::select! {
+            _ = tokio::time::timeout(wait, press) => {},
+            _ = retry.notified() => {},
+        }
         // From here: a press during the attempt counts for the wait after it.
         press = RETRY_NOW.notified();
         let Some(why) = attempt(app, &s, &r, user_id, kills, &mut closed).await else { return };

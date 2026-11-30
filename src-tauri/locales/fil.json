@@ -74,7 +74,6 @@
   "The restart limit must be between 1 and 20.": "Dapat nasa pagitan ng 1 at 20 ang restart limit.",
   "The restart window must be between 1 minute and 4 hours.": "Dapat nasa pagitan ng 1 minuto at 4 na oras ang restart window.",
   "The close grace must be between 1 and 60 seconds.": "Dapat nasa pagitan ng 1 at 60 segundo ang palugit sa pagsara.",
-  "Anti-AFK must press a key every 1 to 19 minutes.": "Dapat pumindot ng key ang Anti-AFK kada 1 hanggang 19 minuto.",
   "The status summary must be off (0) or every 5 minutes to 24 hours.": "Dapat off (0) ang status summary o kada 5 minuto hanggang 24 na oras.",
   "The timer must be off (0) or 1 to 168 hours.": "Dapat naka-off (0) ang timer o 1 hanggang 168 oras.",
   "The launch delay must be between 2 and 60 seconds.": "Dapat nasa pagitan ng 2 at 60 segundo ang launch delay.",
@@ -99,7 +98,6 @@
   "**{name}**: restarted, it used too much memory.": "**{name}**: na-restart, sobra ang gamit nito sa memory.",
   "**{name}**: restarted on its timer.": "**{name}**: ni-restart ng timer nito.",
   "**{name}**: restarted after it stopped responding.": "**{name}**: na-restart matapos hindi tumugon.",
-  "Windows is locked, so anti-AFK can't press keys: clients in a game will be disconnected for idling after 20 minutes. Unlock the PC to keep them in.": "Naka-lock ang Windows, kaya hindi makakapindot ng key ang Anti-AFK: madi-disconnect ang mga client na nasa laro dahil sa pagka-idle pagkalipas ng 20 minuto. I-unlock ang PC para manatili sila.",
   "Batch finished: {in_game} of {total} in game": "Tapos ang batch: {in_game} sa {total} ang nasa laro",
   ", {done} done": ", {done} tapos",
   ", {failed} failed": ", {failed} pumalya",
@@ -343,7 +341,6 @@
   "Minimize all": "I-minimize lahat",
   "Restore all": "I-restore lahat",
   "Play all again": "Maglaro ulit lahat",
-  "Anti-AFK": "Anti-AFK",
   "Close all clients": "Isara lahat ng client",
   "Stop all Roblox": "Ihinto lahat ng Roblox",
   "Lock vault": "I-lock ang vault",
@@ -419,5 +416,9 @@
   "Roblox has not finished starting. Open Smart Troubleshooter.": "Roblox has not finished starting. Open Smart Troubleshooter.",
   "Links must start with https:// and have no spaces.": "Dapat magsimula sa https:// ang mga link at walang espasyo.",
   "Roblox wants human checks from several accounts in a row. Wait a few minutes.": "Humihingi ang Roblox ng human check sa ilang account nang sunod-sunod. Maghintay ng ilang minuto.",
-  "A VPN seems to be on, and Roblox refuses VPN addresses more often. Try without it, or leave Roblox and UnknownALT out of it (split tunneling).": "Mukhang naka-on ang VPN, at mas madalas tanggihan ng Roblox ang mga VPN address. Subukan nang wala ito, o ialis ang Roblox at UnknownALT dito (split tunneling)."
+  "A VPN seems to be on, and Roblox refuses VPN addresses more often. Try without it, or leave Roblox and UnknownALT out of it (split tunneling).": "Mukhang naka-on ang VPN, at mas madalas tanggihan ng Roblox ang mga VPN address. Subukan nang wala ito, o ialis ang Roblox at UnknownALT dito (split tunneling).",
+  "Idle reminders": "Idle reminders",
+  "Choose an idle reminder interval from 1 to 19 minutes.": "Choose an idle reminder interval from 1 to 19 minutes.",
+  "Windows is locked and local idle reminders are paused. Roblox can disconnect idle clients.": "Windows is locked and local idle reminders are paused. Roblox can disconnect idle clients.",
+  "Idle reminder for {count} Roblox session(s). Return to Roblox if you want to keep playing.": "Idle reminder for {count} Roblox session(s). Return to Roblox if you want to keep playing."
 }

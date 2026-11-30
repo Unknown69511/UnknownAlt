@@ -1,3 +1,12 @@
+# UnknownALT 1.2.15
+
+- Verify the original problem after every repair and show Detected, Repairing,
+  Resolved or Failed with the next action. Apply a cooldown to failed attempts.
+- Use per-account idle reminders without sending game input. Preserve the
+  existing opt-ins and interval. Show why a reminder is paused or unavailable.
+- Leave Roblox idle disconnects for manual rejoin. Other recovery settings
+  continue to apply to crashes and eligible disconnects.
+
 # UnknownALT 1.2.14
 
 - Expanded Discord Rich Presence with activity types, idle text, placeholders, images,

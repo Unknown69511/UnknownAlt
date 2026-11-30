@@ -13,7 +13,7 @@
 // Monitor: each running client's CPU, memory and IO drift over time; "Alt 01"'s memory keeps growing (a leak).
 // The bandwidth limit "applies" after a pretend admin prompt; 1234 kbit/s fails as a declined prompt.
 // Moving the data folder to a path containing "bad" fails as a folder that already has a UnknownAlt database.
-// Anti-AFK (when on) "presses a key" in each opted-in client in a game every 20 s, so the time moves.
+// Idle reminder status is derived from the mock client, account and app settings.
 // Discord: any discord.com webhook URL is accepted; one whose token contains "deleted" fails the test.
 import { emit } from "@tauri-apps/api/event";
 let mockFarm: { priorityAccount: number | null; localAlerts: boolean } = { priorityAccount: null, localAlerts: true };
@@ -23,6 +23,7 @@ import type {
   JoinCandidate, LaunchTarget, MultiInstanceStatus, ParsedInput, Presence, PrivateServer, PrivateServerPage, ServerOrder, ServerPage,
   AppUpdate, RobloxClient, RobloxLauncher, Settings, VaultMode,
 } from "../api";
+import type { TroubleshootReport } from "../bindings/TroubleshootReport";
 import type { ModItem } from "../bindings/ModItem";
 import type { ModsLast } from "../bindings/ModsLast";
 import type { ModsList } from "../bindings/ModsList";
@@ -281,7 +282,7 @@ function track(accountId: number, pid: number, target: LaunchTarget, placeId: nu
   const i: Instance = {
     id: crypto.randomUUID(), accountId, pid, state: "starting", target, placeId, jobId: null,
     startedAt: Date.now(), endedAt: null, viaBootstrapper, note: null, rejoins, limits: { cpuCap: null, eco: false, trimEveryMin: null, affinity: null },
-    antiAfk: true, afkAt: null, throttled: false, micro: false, fpsCap, relaunching: false, relaunchProblem: null, signInProblem: false, appliedLimits: { cpuCap: 25, eco: true, affinity: null, trimEveryMin: 15 }, held: false, launchStalled: false,
+    antiAfk: true, afkAt: null, afkStatus: "off", throttled: false, micro: false, fpsCap, relaunching: false, relaunchProblem: null, signInProblem: false, appliedLimits: { cpuCap: 25, eco: true, affinity: null, trimEveryMin: 15 }, held: false, launchStalled: false,
   };
   instances.push(i);
   if (!lockHeld) eventHolder = i.id;
@@ -333,12 +334,6 @@ function logLine(level: number, target: string, message: string, live = true) {
 ].forEach(([l, t, m]) => logLine(l as number, t as string, m as string, false));
 setInterval(() => logLine(1 + Math.ceil(Math.random() * 4), "UnknownAlt::mock", "periodic mock line"), 4000);
 
-setInterval(() => {
-  if (!settings.antiAfk.enabled) return;
-  const due = instances.filter((i) => i.state === "inGame" && i.antiAfk);
-  due.forEach((i) => (i.afkAt = Date.now()));
-  if (due.length) instancesChanged();
-}, 20_000);
 // Fake recovery code: "ABC-DEF-234" until a new one is made.
 const vault = { mode: "master" as VaultMode, locked: false, password: "password", recovery: "ABC-DEF-234" };
 const normalCode = (s: string) => s.replace(/[-\s]/g, "").toUpperCase();
@@ -815,19 +810,31 @@ function reauth(password?: string) {
   return Promise.resolve();
 }
 
+let repairResults: TroubleshootReport["repairs"] = [];
+let fixtureInstalled = false;
 async function handle(cmd: string, args: Args): Promise<unknown> {
   switch (cmd) {
     case "management_status": return { config: management, waiting: 0, reason: management.paused ? "Management paused. Running Roblox windows stay open." : null };
     case "management_pause": management = { ...management, paused: !!args.paused }; return handle("management_status", {});
     case "management_configure": management = { ...args.config, paused: management.paused }; return handle("management_status", {});
     case "management_cancel_pending": return null;
-    case "troubleshoot_diagnose": return { checks: ["Local preview diagnostics. No information is uploaded."], findings: new URLSearchParams(location.search).get("qa") === "troubleshooter" ? [
+    case "troubleshoot_diagnose": return { repairs: repairResults, checks: ["Local preview diagnostics. No information is uploaded."], findings: new URLSearchParams(location.search).get("qa") === "troubleshooter" ? [
       { id: "stalled-launch", title: "Roblox launch is taking too long", cause: "A fixture process has not reached a game within two minutes. This is not proof of a crash.", solutions: ["Rescan the installation without closing running windows."], severity: "warning", fix: "rescanInstallation", needsConfirmation: false },
       { id: "roblox-install", title: "Roblox installation issue", cause: "Isolated preview fixture: Roblox is missing.", solutions: ["Review the official reinstall and confirmation flow."], severity: "error", fix: "reinstallRoblox", needsConfirmation: true },
-    ] : [] };
-    case "troubleshoot_fix":
+    ].filter(f => !fixtureInstalled || f.id !== "roblox-install") : [] };
+    case "troubleshoot_fix": {
       if (args.action === "reinstallRoblox" && !args.confirmed) throw { kind: "invalid", message: "Confirmation required. Nothing changed." };
+      const report = await handle("troubleshoot_diagnose", {}) as TroubleshootReport;
+      const finding = report.findings.find((f) => f.id === args.id && f.fix === args.action);
+      if (!finding) return fail("invalid", "The local finding changed.");
+      await sleep(400);
+      if (args.action === "reinstallRoblox") fixtureInstalled = true;
+      const entry = fixtureInstalled && args.id === "roblox-install"
+        ? { status: "resolved" as const, detail: "The official launcher was verified.", nextAction: null, retryIn: 0 }
+        : { status: "failed" as const, detail: "The original client still has not reached a game.", nextAction: "Check the Roblox window.", retryIn: 60 };
+      repairResults = [...repairResults.filter((r) => r.id !== args.id), { ...entry, id: finding.id, title: finding.title }];
       return handle("troubleshoot_diagnose", {});
+    }
     case "automatic_backups_list": return automaticBackups;
     case "automatic_backup_now": {
       const item = { id: `fixture-${Date.now()}`, createdAt: Date.now(), version: "local-preview", reason: "manual", bytes: 102400 };
@@ -1220,7 +1227,11 @@ async function handle(cmd: string, args: Args): Promise<unknown> {
       // ?instances=slow (Home's loading state) or =fail (its error state).
       if (preview.get("instances") === "slow") await sleep(2500);
       if (preview.get("instances") === "fail") return fail("internal", "Couldn't read the running clients.");
-      return structuredClone(instances);
+      return structuredClone(instances).map((i) => ({
+        ...i,
+        afkStatus: !settings.antiAfk.enabled ? "off" : !i.antiAfk ? "optedOut" : management.paused ? "paused" :
+          i.held ? "held" : i.state === "inGame" ? "scheduled" : "waitingForGame",
+      }));
     case "instance_close":
       await sleep(600);
       endInstance(args.id, "Closed");
@@ -1648,7 +1659,7 @@ async function handle(cmd: string, args: Args): Promise<unknown> {
       if (args.patch.fpsCap && args.patch.fpsCap < 5) return fail("invalid", "The FPS cap must be 0 (off) or 5 to 360.");
 
       if (args.patch.antiAfk && (args.patch.antiAfk.intervalMin < 1 || args.patch.antiAfk.intervalMin > 19))
-        return fail("invalid", "Anti-AFK must press a key every 1 to 19 minutes.");
+        return fail("invalid", "Choose an idle reminder interval from 1 to 19 minutes.");
       if (args.patch.discord && args.patch.discord.statusEveryMin !== 0 && (args.patch.discord.statusEveryMin < 5 || args.patch.discord.statusEveryMin > 1440))
         return fail("invalid", "The status summary must be off (0) or every 5 minutes to 24 hours.");
       if (args.patch.panicHotkey && !/^((ctrl|shift|alt|super)\+)*[^+]+$/i.test(args.patch.panicHotkey))

@@ -74,7 +74,6 @@
   "The restart limit must be between 1 and 20.": "يجب أن يكون حد إعادة التشغيل بين 1 و20.",
   "The restart window must be between 1 minute and 4 hours.": "يجب أن تكون فترة إعادة التشغيل بين دقيقة و4 ساعات.",
   "The close grace must be between 1 and 60 seconds.": "يجب أن تكون مهلة الإغلاق بين 1 و60 ثانية.",
-  "Anti-AFK must press a key every 1 to 19 minutes.": "يجب أن يضغط Anti-AFK مفتاحًا كل 1 إلى 19 دقيقة.",
   "The status summary must be off (0) or every 5 minutes to 24 hours.": "يجب أن يكون ملخص الحالة معطّلًا (0) أو كل 5 دقائق إلى 24 ساعة.",
   "The timer must be off (0) or 1 to 168 hours.": "يجب أن يكون المؤقت متوقفًا (0) أو من 1 إلى 168 ساعة.",
   "The launch delay must be between 2 and 60 seconds.": "يجب أن تكون مهلة التشغيل بين 2 و60 ثانية.",
@@ -99,7 +98,6 @@
   "**{name}**: restarted, it used too much memory.": "**{name}**: أُعيد تشغيله، فقد استهلك ذاكرة أكثر من اللازم.",
   "**{name}**: restarted on its timer.": "**{name}**: أُعيد تشغيله حسب المؤقت.",
   "**{name}**: restarted after it stopped responding.": "**{name}**: أُعيد تشغيله بعد توقفه عن الاستجابة.",
-  "Windows is locked, so anti-AFK can't press keys: clients in a game will be disconnected for idling after 20 minutes. Unlock the PC to keep them in.": "Windows مقفل، لذا لا يستطيع Anti-AFK ضغط المفاتيح: سيُقطع اتصال العملاء الموجودين في لعبة بسبب الخمول بعد 20 دقيقة. افتح قفل الجهاز لإبقائهم فيها.",
   "Batch finished: {in_game} of {total} in game": "انتهت الدفعة: {in_game} من {total} في اللعبة",
   ", {done} done": "، {done} انتهى",
   ", {failed} failed": "، {failed} فشل",
@@ -343,7 +341,6 @@
   "Minimize all": "تصغير الكل",
   "Restore all": "استعادة الكل",
   "Play all again": "تشغيل الكل مجددًا",
-  "Anti-AFK": "Anti-AFK",
   "Close all clients": "إغلاق كل العملاء",
   "Stop all Roblox": "إيقاف كل Roblox",
   "Lock vault": "قفل الخزنة",
@@ -467,5 +464,9 @@
   "Roblox has not finished starting. Open Smart Troubleshooter.": "Roblox has not finished starting. Open Smart Troubleshooter.",
   "Links must start with https:// and have no spaces.": "يجب أن تبدأ الروابط بـ https:// وألا تحتوي على مسافات.",
   "Roblox wants human checks from several accounts in a row. Wait a few minutes.": "يطلب Roblox التحقق البشري من عدة حسابات متتالية. انتظر بضع دقائق.",
-  "A VPN seems to be on, and Roblox refuses VPN addresses more often. Try without it, or leave Roblox and UnknownALT out of it (split tunneling).": "يبدو أن شبكة VPN قيد التشغيل، وRoblox يرفض عناوين VPN أكثر من غيرها. جرّب بدونها، أو استثنِ Roblox وUnknownALT منها (تقسيم الأنفاق)."
+  "A VPN seems to be on, and Roblox refuses VPN addresses more often. Try without it, or leave Roblox and UnknownALT out of it (split tunneling).": "يبدو أن شبكة VPN قيد التشغيل، وRoblox يرفض عناوين VPN أكثر من غيرها. جرّب بدونها، أو استثنِ Roblox وUnknownALT منها (تقسيم الأنفاق).",
+  "Idle reminders": "Idle reminders",
+  "Choose an idle reminder interval from 1 to 19 minutes.": "Choose an idle reminder interval from 1 to 19 minutes.",
+  "Windows is locked and local idle reminders are paused. Roblox can disconnect idle clients.": "Windows is locked and local idle reminders are paused. Roblox can disconnect idle clients.",
+  "Idle reminder for {count} Roblox session(s). Return to Roblox if you want to keep playing.": "Idle reminder for {count} Roblox session(s). Return to Roblox if you want to keep playing."
 }

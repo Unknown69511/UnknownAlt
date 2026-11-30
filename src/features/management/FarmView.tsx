@@ -16,6 +16,7 @@ function Panel({ icon, title, children }: { icon: IconName; title: string; child
 
 function problem(client: Instance): string | null {
   if (client.signInProblem) return "Sign-in needs attention";
+  if (client.afkStatus === "idleDisconnected") return "Roblox ended this idle session";
   if (client.state === "disconnected") return "Connection lost";
   if (client.launchStalled) return "Still waiting for Roblox to start";
   return client.note || null;
@@ -24,7 +25,7 @@ function problem(client: Instance): string | null {
 export function FarmView({ accounts = [] }: { accounts?: AccountSummary[] }) {
   const [tab, setTab] = useState<"overview" | "clients" | "performance" | "storage">("overview");
   const query = useQuery({ queryKey: ["farmStatus"], queryFn: api.farmStatus, refetchInterval: 4000 });
-  const diagnosis = useDiagnosis();
+  const diagnosis = useDiagnosis(tab === "overview", "overview");
   const clients = useInstances();
   const instances = clients.data?.filter((client) => client.state !== "exited") ?? [];
   const warnings = instances.flatMap((client) => {

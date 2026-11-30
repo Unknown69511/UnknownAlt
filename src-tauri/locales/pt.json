@@ -74,7 +74,6 @@
   "The restart limit must be between 1 and 20.": "O limite de reinícios precisa ser entre 1 e 20.",
   "The restart window must be between 1 minute and 4 hours.": "A janela de reinícios precisa ser entre 1 minuto e 4 horas.",
   "The close grace must be between 1 and 60 seconds.": "O tempo para fechar precisa ser entre 1 e 60 segundos.",
-  "Anti-AFK must press a key every 1 to 19 minutes.": "O Anti-AFK precisa apertar uma tecla em um intervalo de 1 a 19 minutos.",
   "The status summary must be off (0) or every 5 minutes to 24 hours.": "O resumo de status precisa estar desligado (0) ou ter um intervalo de 5 minutos a 24 horas.",
   "The timer must be off (0) or 1 to 168 hours.": "O temporizador deve estar desligado (0) ou entre 1 e 168 horas.",
   "The launch delay must be between 2 and 60 seconds.": "O intervalo entre inícios precisa ser entre 2 e 60 segundos.",
@@ -99,7 +98,6 @@
   "**{name}**: restarted, it used too much memory.": "**{name}**: reiniciado, usou memória demais.",
   "**{name}**: restarted on its timer.": "**{name}**: reiniciado pelo temporizador.",
   "**{name}**: restarted after it stopped responding.": "**{name}**: reiniciado depois de parar de responder.",
-  "Windows is locked, so anti-AFK can't press keys: clients in a game will be disconnected for idling after 20 minutes. Unlock the PC to keep them in.": "O Windows está bloqueado, então o Anti-AFK não consegue apertar teclas: clientes em um jogo serão desconectados por inatividade após 20 minutos. Desbloqueie o PC para mantê-los no jogo.",
   "Batch finished: {in_game} of {total} in game": "Lote concluído: {in_game} de {total} no jogo",
   ", {done} done": ", {done} concluídas",
   ", {failed} failed": ", {failed} falharam",
@@ -343,7 +341,6 @@
   "Minimize all": "Minimizar todos",
   "Restore all": "Restaurar todos",
   "Play all again": "Jogar todos de novo",
-  "Anti-AFK": "Anti-AFK",
   "Close all clients": "Fechar todos os clientes",
   "Stop all Roblox": "Parar todo o Roblox",
   "Lock vault": "Trancar cofre",
@@ -419,5 +416,9 @@
   "Roblox has not finished starting. Open Smart Troubleshooter.": "Roblox has not finished starting. Open Smart Troubleshooter.",
   "Links must start with https:// and have no spaces.": "Os links devem começar com https:// e não ter espaços.",
   "Roblox wants human checks from several accounts in a row. Wait a few minutes.": "O Roblox quer uma verificação humana de várias contas seguidas. Aguarde alguns minutos.",
-  "A VPN seems to be on, and Roblox refuses VPN addresses more often. Try without it, or leave Roblox and UnknownALT out of it (split tunneling).": "Parece que uma VPN está ligada, e o Roblox recusa endereços de VPN com mais frequência. Tente sem ela ou deixe o Roblox e o UnknownALT fora dela (split tunneling)."
+  "A VPN seems to be on, and Roblox refuses VPN addresses more often. Try without it, or leave Roblox and UnknownALT out of it (split tunneling).": "Parece que uma VPN está ligada, e o Roblox recusa endereços de VPN com mais frequência. Tente sem ela ou deixe o Roblox e o UnknownALT fora dela (split tunneling).",
+  "Idle reminders": "Idle reminders",
+  "Choose an idle reminder interval from 1 to 19 minutes.": "Choose an idle reminder interval from 1 to 19 minutes.",
+  "Windows is locked and local idle reminders are paused. Roblox can disconnect idle clients.": "Windows is locked and local idle reminders are paused. Roblox can disconnect idle clients.",
+  "Idle reminder for {count} Roblox session(s). Return to Roblox if you want to keep playing.": "Idle reminder for {count} Roblox session(s). Return to Roblox if you want to keep playing."
 }

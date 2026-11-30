@@ -104,7 +104,7 @@ function PcSegment({ short }: { short: boolean }) {
   );
 }
 
-/** Anti-AFK where it's seen, running clients or not; how often it presses stays in Settings. */
+/** Reminder switch for Home. The interval stays in Settings. */
 function AfkSwitch() {
   const afk = useSettings().data?.antiAfk;
   const set = useSetSettings();

@@ -2258,6 +2258,7 @@ pub async fn robux_totals(app: AppHandle, s: State<'_, App>, account_id: i64) ->
 
 pub fn instances_changed(app: &AppHandle) {
     let _ = app.emit("instances://changed", ());
+    crate::instances::afk::wake();
     crate::tray::refresh(app);
 }
 
@@ -4094,10 +4095,11 @@ pub(crate) fn set_settings(app: &AppHandle, s: &App, patch: SettingsPatch) -> Re
         v.layout_monitor = m;
     }
     if let Some(k) = patch.keep_spots { v.keep_spots = k }
+    let reminders_changed = patch.anti_afk.is_some();
     if let Some(a) = patch.anti_afk {
         // Roblox disconnects after 20 idle minutes.
         if !(1..=19).contains(&a.interval_min) {
-            return Err(AppError::Invalid(tr!("Anti-AFK must press a key every 1 to 19 minutes.")));
+            return Err(AppError::Invalid(tr!("Choose an idle reminder interval from 1 to 19 minutes.")));
         }
         v.anti_afk = a;
     }
@@ -4216,7 +4218,7 @@ pub(crate) fn set_settings(app: &AppHandle, s: &App, patch: SettingsPatch) -> Re
     if patch.language.is_some() {
         crate::i18n::set(&v.language);
     }
-    // Its language, and its Anti-AFK tick (nothing is rebuilt when neither changed).
+    if reminders_changed { crate::instances::afk::settings_changed(); }
     crate::tray::refresh(app);
     if let Some(u) = self_update {
         crate::self_update::switched(app, u);
