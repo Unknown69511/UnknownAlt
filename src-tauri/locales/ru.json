@@ -225,10 +225,8 @@
   "its cookie is no longer valid. Sign in to it again.": "его cookie больше недействителен. Войдите в него снова.",
   "Roblox wants a human check. Sign in to it again.": "Roblox требует проверку на человека. Войдите в аккаунт снова.",
   "its sign-in hasn't been checked yet. Check it first.": "его вход ещё не проверен. Сначала проверьте его.",
-  "Roblox wants a human check for {name}. Sign in to it again with Add account > Sign in with Roblox.": "Roblox требует проверку на человека для {name}. Войдите в него снова через Добавить аккаунт > Войти через Roblox.",
   "The vault locked. Unlock it.": "Хранилище заблокировалось. Разблокируйте его.",
   "{name}'s client signed in as another account. Close that client and turn on Settings > Protect each client's sign-in.": "Клиент {name} вошёл в другой аккаунт. Закройте этот клиент и включите Настройки > Защищать вход каждого клиента.",
-  "Roblox wants a human check for {name}. Finish it in that client or close it.": "Roblox требует проверку на человека для {name}. Пройдите её в этом клиенте или закройте его.",
   "{why}, then launch the accounts that were cancelled.": "{why}, затем запустите отменённые аккаунты.",
   "Roblox isn't installed. Install it from roblox.com, then try again. (The Microsoft Store version can't be used: install the one from roblox.com.)": "Roblox не установлен. Установите его с roblox.com и повторите. (Версию из Microsoft Store использовать нельзя: установите версию с roblox.com.)",
   "Roblox's folder is unknown.": "Папка Roblox неизвестна.",
@@ -430,5 +428,8 @@
   "**{name}**: the client closed; the cause is not confirmed.": "**{name}**: the client closed; the cause is not confirmed.",
   "**{name}**: restarted after the client closed.": "**{name}**: restarted after the client closed.",
   "Roblox has not finished starting. Open Smart Troubleshooter for checks. Its window was left running.": "Roblox has not finished starting. Open Smart Troubleshooter for checks. Its window was left running.",
-  "Roblox has not finished starting. Open Smart Troubleshooter.": "Roblox has not finished starting. Open Smart Troubleshooter."
+  "Roblox has not finished starting. Open Smart Troubleshooter.": "Roblox has not finished starting. Open Smart Troubleshooter.",
+  "Links must start with https:// and have no spaces.": "Ссылки должны начинаться с https:// и не содержать пробелов.",
+  "Roblox wants human checks from several accounts in a row. Wait a few minutes.": "Roblox требует проверку на человека у нескольких аккаунтов подряд. Подождите несколько минут.",
+  "A VPN seems to be on, and Roblox refuses VPN addresses more often. Try without it, or leave Roblox and UnknownALT out of it (split tunneling).": "Похоже, включён VPN, а Roblox чаще отклоняет VPN-адреса. Попробуйте без него или исключите из него Roblox и UnknownALT (раздельное туннелирование)."
 }

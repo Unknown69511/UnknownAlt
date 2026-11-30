@@ -40,6 +40,8 @@ export const qk = {
   servers: ["servers"],
   privateServers: ["privateServers"],
   client: ["client"],
+  monitors: ["monitors"],
+  rpcPreview: ["rpcPreview"],
   launchers: ["launchers"],
   appUpdate: ["appUpdate"],
   updateAuth: ["updateAuth"],
@@ -103,7 +105,7 @@ export function useRunAccounts() {
 export const useFavourites = () => useQuery({ queryKey: qk.favourites, queryFn: api.favouritesList, select: bySortOrder });
 
 /** Refreshed by instances://changed, and every 5 s in case an event was missed. */
-export const useInstances = () => useQuery({ queryKey: qk.instances, queryFn: api.instancesList, refetchInterval: 5_000 });
+export const useInstances = () => useQuery({ queryKey: qk.instances, queryFn: api.instancesList, refetchInterval: 30_000 });
 /** Refreshed by instances://changed (an ending client may add one). */
 export const useCrashes = () => useQuery({ queryKey: qk.crashes, queryFn: api.crashesList });
 /** Polled every 2 s while a caller is mounted and the window is visible. */
@@ -145,6 +147,8 @@ export const useOnline = (enabled: boolean) =>
 
 /** The Roblox client and its versions; roblox://client replaces it. */
 export const useRobloxClient = () => useQuery({ queryKey: qk.client, queryFn: api.robloxClient });
+/** The monitors the window layout can use; read again on each mount (one may have been plugged in). */
+export const useMonitors = (enabled: boolean) => useQuery({ queryKey: qk.monitors, queryFn: api.monitors, enabled, staleTime: 0 });
 
 /** The running or last batch; bulk://progress replaces it, null once dismissed. */
 // A dismissed batch stays hidden when the query is fetched again (bulk_current keeps the last).
@@ -263,7 +267,10 @@ export function useSetSettings(opts: { quiet?: boolean } = {}) {
     meta: opts.quiet ? { quiet: true } : undefined,
     mutationFn: (patch: SettingsPatch) => api.settingsSet(patch),
     onMutate: (patch) => qc.setQueryData<Settings>(qk.settings, (s) => (s ? { ...s, ...patch } : s)),
-    onSuccess: (s) => {
+    onSuccess: (s, patch) => {
+      if (patch.discordRpc || patch.discordPresence !== undefined) {
+        void qc.invalidateQueries({ queryKey: qk.rpcPreview });
+      }
       // An earlier save's answer would undo the optimistic value of a later one still on its way.
       if (qc.isMutating({ mutationKey: qk.settings }) === 1) qc.setQueryData(qk.settings, s);
       qc.invalidateQueries({ queryKey: qk.vault });

@@ -1,3 +1,13 @@
+# UnknownALT 1.2.14
+
+- Expanded Discord Rich Presence with activity types, idle text, placeholders, images,
+  buttons, presets, and an in-app preview.
+- Added a monitor picker and remembered account spots for Roblox layouts.
+- Isolated human verification to affected accounts, added a Sign in again action,
+  and stopped batch launches on Roblox rate limits.
+- Added local VPN troubleshooting and scoped tray cleanup to verified child processes.
+- Reduced background instance polling, idle preview work, and Discord reconnect attempts.
+
 # UnknownALT 1.2.13
 
 - Removed the Roblox Analytics pages, charts, creator reports, settings, and background collection. The app clears old Analytics caches and no longer contacts third-party analytics providers.

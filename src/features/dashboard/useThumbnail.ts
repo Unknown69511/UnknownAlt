@@ -4,7 +4,7 @@ import type { PreviewFps } from "./previewFps";
 import { showWindowThumb } from "./windowThumbs";
 
 /** How often a hidden UnknownAlt window looks again whether it is shown. */
-const HIDDEN_MS = 500;
+const HIDDEN_MS = 1000;
 
 /** All cards together ask for at most this many pictures a second: each costs the GPU a copy of the
  * client's whole window, taken from the games. shortcut: a guess, tune it from measurements with many clients. */
@@ -47,8 +47,7 @@ export function useThumbnail(id: string, canvas: RefObject<HTMLCanvasElement | n
     // Windows draws the picture: ends that.
     let thumb: (() => void) | null = null;
     // A card scrolled out of sight costs no pictures.
-    let inView = true;
-    cardsInView++;
+    let inView = false;
     const seen = new IntersectionObserver((entries) => {
       const now = entries[entries.length - 1].isIntersecting;
       if (now !== inView) cardsInView += now ? 1 : -1;

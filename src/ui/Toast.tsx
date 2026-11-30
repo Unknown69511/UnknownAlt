@@ -59,9 +59,9 @@ const FRIENDLY: Record<string, Key> = {
 
 /** User-facing text for an IPC error. Raw Roblox / OS errors stay in unknownalt.log; the UI speaks plain language. */
 export function friendly(e: ErrorPayload): string {
-  if (e.kind === "roblox" && e.code === "forbidden") return t("ui.error.forbidden");
-  const k = FRIENDLY[e.kind];
-  return k ? t(k) : e.message || t("ui.error.generic");
+  const k = e.kind === "roblox" && e.code === "forbidden" ? "ui.error.forbidden" : FRIENDLY[e.kind];
+  const text = k ? t(k) : e.message || t("ui.error.generic");
+  return e.hint ? `${text} ${e.hint}` : text;
 }
 
 /** Error toast; a cancelled action (closed window, dismissed Windows Hello) stays quiet. */

@@ -108,13 +108,16 @@ function Root() {
         for (const queryKey of [qk.accounts, qk.groups, qk.vault]) qc.invalidateQueries({ queryKey });
       }),
       events.onInstancesChanged(() => {
-        for (const queryKey of [qk.instances, qk.multi, qk.crashes, ["serverHistory"]]) qc.invalidateQueries({ queryKey });
+        for (const queryKey of [qk.instances, qk.rpcPreview, qk.multi, qk.crashes, ["serverHistory"]]) qc.invalidateQueries({ queryKey });
       }),
       events.onBulkProgress((p) => qc.setQueryData(qk.bulk, p)),
       events.onRobloxClient((c) => qc.setQueryData(qk.client, c)),
       events.onNetwork((n) => qc.setQueryData(qk.network, n)),
       events.onAppUpdate((u) => qc.setQueryData(qk.appUpdate, u)),
-      events.onSettingsChanged(() => void qc.invalidateQueries({ queryKey: qk.settings })),
+      events.onSettingsChanged(() => {
+        void qc.invalidateQueries({ queryKey: qk.settings });
+        void qc.invalidateQueries({ queryKey: qk.rpcPreview });
+      }),
       events.onPlayAgain(() => playAllAgain(qc)),
       events.onCloseAsk(() => setCloseAsk(true)),
       // Errors stay until dismissed: the window may have been hidden in the tray.

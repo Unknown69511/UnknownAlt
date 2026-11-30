@@ -74,6 +74,91 @@ pub fn installer_running() -> bool {
     !named(INSTALLER_EXE).is_empty() || !named("RobloxPlayerLauncher.exe").is_empty()
 }
 
+
+/// Search only children of managed clients that just ended. A visible or unverified copy stays open.
+pub fn close_owned_tray_copies(ended: &[(u32, u64, u64)], tracked: impl Fn(u32) -> bool) {
+    if ended.is_empty() {
+        return;
+    }
+    let mut children = Vec::new();
+    // SAFETY: the owned snapshot and entry are used only for the lifetime of this read.
+    unsafe {
+        let Ok(snap) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else { return };
+        let snap = Owned::new(snap);
+        let mut entry = PROCESSENTRY32W { dwSize: size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+        let mut more = Process32FirstW(*snap, &mut entry).is_ok();
+        while more {
+            if is_named(&entry.szExeFile, CLIENT_EXE)
+                && let Some(&(_, since, until)) = ended.iter().find(|(pid, _, _)| *pid == entry.th32ParentProcessID)
+                && let Some(started) = start_time(entry.th32ProcessID)
+                && (since..=until).contains(&started)
+            {
+                children.push((entry.th32ProcessID, entry.th32ParentProcessID, started));
+            }
+            more = Process32NextW(*snap, &mut entry).is_ok();
+        }
+    }
+    for (pid, parent, started) in children {
+        if tracked(pid) || start_time(parent).is_some() || main_window(pid).is_some() || !launched_to_tray(pid) || main_window(pid).is_some() {
+            continue;
+        }
+        if let Err(error) = terminate(pid, started) {
+            log::debug!("Could not close a managed Roblox client's tray copy: {error}");
+        }
+    }
+}
+
+#[repr(C)]
+struct ProcessCommandLine {
+    length: u16,
+    capacity: u16,
+    buffer: *const u16,
+}
+
+#[link(name = "ntdll")]
+unsafe extern "system" {
+    fn NtQueryInformationProcess(
+        process: HANDLE, class: u32, info: *mut std::ffi::c_void, len: u32, result_len: *mut u32,
+    ) -> i32;
+}
+
+fn has_tray_arg(line: &[u16]) -> bool {
+    let tray: Vec<u16> = "--launch-to-tray".encode_utf16().collect();
+    let quote = [u16::from(b'"')];
+    line.split(|&unit| matches!(unit, 9 | 10 | 13 | 32)).any(|arg| {
+        arg == tray.as_slice() || arg.strip_prefix(&quote).and_then(|s| s.strip_suffix(&quote)) == Some(tray.as_slice())
+    })
+}
+
+/// Query the specific tray argument without retaining the command line or sign-in ticket.
+fn launched_to_tray(pid: u32) -> bool {
+    const CLASS: u32 = 60;
+    let Some(handle) = open(pid, PROCESS_QUERY_LIMITED_INFORMATION) else { return false };
+    let mut len = 0;
+    // SAFETY: size query, only the local length may be written.
+    unsafe { NtQueryInformationProcess(*handle, CLASS, std::ptr::null_mut(), 0, &mut len) };
+    if (len as usize) < size_of::<ProcessCommandLine>() || len > 128 * 1024 {
+        return false;
+    }
+    let mut bytes = zeroize::Zeroizing::new(vec![0u64; (len as usize).div_ceil(8)]);
+    // SAFETY: the buffer is aligned and holds at least len bytes. The resulting view is
+    // bounds-checked before reading and wiped by Zeroizing when this function returns.
+    unsafe {
+        if NtQueryInformationProcess(*handle, CLASS, bytes.as_mut_ptr().cast(), len, &mut len) < 0 {
+            return false;
+        }
+        let result = &*bytes.as_ptr().cast::<ProcessCommandLine>();
+        let len = usize::from(result.length);
+        let start = result.buffer as usize;
+        let base = bytes.as_ptr() as usize;
+        let limit = base + bytes.len() * size_of::<u64>();
+        if len == 0 || len % 2 != 0 || start % 2 != 0 || start < base || start.checked_add(len).is_none_or(|end| end > limit) {
+            return false;
+        }
+        has_tray_arg(std::slice::from_raw_parts(result.buffer, len / 2))
+    }
+}
+
 /// Running processes whose executable is `exe`.
 fn named(exe: &str) -> Vec<ProcInfo> {
     let mut out = Vec::new();

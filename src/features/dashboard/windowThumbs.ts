@@ -60,25 +60,37 @@ function tick() {
   frame = 0;
   // The last card gone: the empty list above took every picture away.
   if (!cards.size) return stop();
+  if (document.hidden) return;
   if (now - movedAt < BURST_MS) frame = requestAnimationFrame(tick);
   else timer = window.setTimeout(tick, REFRESH_MS);
 }
 
 /** Something may move a card: placed each frame for a while. */
 function wake() {
+  if (document.hidden) return;
   movedAt = performance.now();
   if (frame) return;
   clearTimeout(timer);
   frame = requestAnimationFrame(tick);
 }
 
+function visibilityChanged() {
+  cancelAnimationFrame(frame);
+  clearTimeout(timer);
+  frame = timer = 0;
+  if (document.hidden || !cards.size) tick();
+  else wake();
+}
+
 function start() {
+  document.addEventListener("visibilitychange", visibilityChanged);
   for (const w of WAKES) window.addEventListener(w, wake, { capture: true, passive: true });
   opened.observe(document.body, { subtree: true, attributeFilter: ["open"] });
   wake();
 }
 
 function stop() {
+  document.removeEventListener("visibilitychange", visibilityChanged);
   for (const w of WAKES) window.removeEventListener(w, wake, { capture: true });
   opened.disconnect();
   resized.disconnect();
@@ -100,7 +112,7 @@ export function showWindowThumb(id: string, box: HTMLElement, dim: () => boolean
   return () => {
     if (cards.get(id)?.box === box) cards.delete(id);
     resized.unobserve(box.closest(".tile") ?? box);
-    // The next tick sends the list without it, then stops once none is left.
-    wake();
+    if (!cards.size) visibilityChanged();
+    else if (!document.hidden) wake();
   };
 }

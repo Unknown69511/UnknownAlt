@@ -86,6 +86,7 @@ struct Evidence {
     disconnected: bool,
     sign_in: bool,
     public_guard: bool,
+    vpn: bool,
     resource_wait: bool,
     paused: bool,
     recent: Option<Failure>,
@@ -150,6 +151,14 @@ fn assess(e: &Evidence) -> Vec<Diagnosis> {
     if e.disconnected || e.recent == Some(Failure::Connection) {
         out.push(finding("connection","Recent connection failure","A network request failed or a managed client disconnected. This event alone does not identify which service or part of the connection failed.",
             &["Check your internet connection and the affected service's status, such as Roblox or GitHub for UnknownALT updates.","Retry after the connection returns; leave firewall and antivirus protection enabled.","Retry configured automation without bypassing Pause All, Take control or the resource queue."],Some(Repair::RetryAutomation),false));
+    }
+    if e.vpn && (e.sign_in || e.disconnected
+        || matches!(e.recent, Some(Failure::Refused | Failure::SignIn | Failure::Connection | Failure::RateLimit))) {
+        out.push(finding("vpn-route", "Possible VPN connection issue",
+            "Windows reports an internet route through an adapter that looks like a VPN.",
+            &["If your network policy allows it, try without the VPN or use split tunneling for Roblox and UnknownALT.",
+              "Wait for any Roblox retry interval and complete account verification in Roblox before retrying."],
+            None, false));
     }
     if e.recent == Some(Failure::RateLimit) {
         out.push(finding(
@@ -233,6 +242,7 @@ fn collect(s: &App) -> Result<TroubleshootReport> {
             .any(|i| i.state == InstanceState::Disconnected),
         sign_in: instances.iter().any(|i| i.sign_in_problem),
         public_guard: crate::network::blocked(s).is_some(),
+        vpn: crate::network::vpn_on(),
         resource_wait: management.waiting > 0 && !management.config.paused,
         paused: management.config.paused,
         recent: latest,

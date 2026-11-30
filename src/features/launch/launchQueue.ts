@@ -42,7 +42,8 @@ export function launched(a: AccountSummary, info: LaunchInfo) {
 
 const failText = (e: unknown) => {
   const err = asError(e);
-  return LAUNCH_ERRORS[err.kind] ? t(LAUNCH_ERRORS[err.kind]) : friendly(err);
+  const key = LAUNCH_ERRORS[err.kind];
+  return key ? [t(key), err.hint].filter(Boolean).join(" ") : friendly(err);
 };
 
 /** Toasts why a launch failed, in words for the common cases; a cancelled one stays quiet. */
