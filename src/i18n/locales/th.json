@@ -1674,7 +1674,7 @@
   "performance.specs.recommended": "แนะนำ",
   "performance.specs.notAll": "รองรับได้ราว {n} จาก {m} บัญชีของคุณ",
   "performance.specs.gpu": "{gpu}, หน่วยความจำวิดีโอ {gb} GB",
-  "performance.specs.hint": "ตัวเลขคร่าวๆ จากสเปกของพีซีเครื่องนี้ และจะเปลี่ยนไปตามเกม ใช้ “วัด” ใน “สำหรับพีซีเครื่องนี้” เพื่อดูตัวเลขจริง",
+  "performance.specs.hint": "Hardware estimates include a reserve for Windows. Games and current load affect how many clients fit.",
   "performance.bench.why.previewOff": "ปิดตัวอย่างในหน้าหลัก: ไคลเอนต์ได้เวลา GPU ที่ภาพสดใช้ไปคืน",
   "browse.tab.roblox": "Roblox",
   "browse.tab.limiteds": "ลิมิเต็ด",
@@ -1942,5 +1942,12 @@
   "troubleshooter.resolved": "Resolved",
   "troubleshooter.repairFailed": "Failed",
   "troubleshooter.next": "Next action: {action}",
-  "troubleshooter.waitToRetry": "Wait {seconds} seconds before trying again."
+  "troubleshooter.waitToRetry": "Wait {seconds} seconds before trying again.",
+  "performance.preset.ultraAlts": "Ultra Alts",
+  "performance.tagUltraAlts": "Lowest resource use",
+  "performance.ultraFps": "Targets 5 FPS where supported",
+  "performance.ultraScope": "Uses Roblox’s graphics settings and Windows background limits. Existing account profiles and manual launch caps still apply.",
+  "performance.specs.limited": "Below the minimum estimate",
+  "performance.specs.busy": "This PC is busy right now. Current launch headroom may be lower.",
+  "performance.bench.noHeadroom": "No additional headroom at the measured load"
 }

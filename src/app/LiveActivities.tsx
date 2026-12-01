@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { AccountSummary, BulkStage, Settings } from "../api";
 import { useInstances } from "../data";
 import { TONE_COLOR, TONE_SHAPE } from "../ui/Status";
@@ -100,7 +100,7 @@ function RunningCapsule({ accounts }: { accounts: AccountSummary[] }) {
   const coming = running.some((i) => i.state === "starting" || i.state === "joining");
   const [tone, state] = lost ? (["attention", "disconnected"] as const) : coming ? (["info", "joining"] as const) : (["ok", null] as const);
   const label = [t("app.running", { count: running.length }), state && STATES[state][0]].filter(Boolean).join(" · ");
-  const byId = new Map(accounts.map((a) => [a.id, a]));
+  const byId = useMemo(() => new Map(accounts.map((a) => [a.id, a])), [accounts]);
   return (
     <Capsule
       show={running.length > 0}

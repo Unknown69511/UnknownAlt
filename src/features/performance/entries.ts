@@ -10,6 +10,7 @@ const mb = { unit: { text: "MB" }, short: { text: "MB" } } as const;
 export const PERFORMANCE_ENTRIES: readonly Entry[] = [
   // Search-only: the cards above the rows (panels of the area, not rows).
   { id: "presets", place: perf, label: "performance.presets", control: { kind: "action" } },
+  { id: "ultraAlts", place: perf, label: "performance.preset.ultraAlts", hint: "performance.tagUltraAlts", control: { kind: "action" } },
   { id: "maxAlts", place: perf, label: "performance.preset.maxAlts", hint: "performance.tagMaxAlts", control: { kind: "action" } },
   { id: "balanced", place: perf, label: "performance.preset.balanced", hint: "performance.tagBalanced", control: { kind: "action" } },
   { id: "defaults", place: perf, label: "performance.preset.defaults", hint: "performance.tagDefaults", control: { kind: "action" } },

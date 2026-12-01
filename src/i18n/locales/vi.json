@@ -1674,7 +1674,7 @@
   "performance.specs.recommended": "Đề xuất",
   "performance.specs.notAll": "Chứa được khoảng {n} trên {m} tài khoản của bạn",
   "performance.specs.gpu": "{gpu}, bộ nhớ video {gb} GB",
-  "performance.specs.hint": "Số liệu ước lượng từ cấu hình PC này; tùy game sẽ khác. Dùng Đo trong Cho PC này để có số liệu thực.",
+  "performance.specs.hint": "Hardware estimates include a reserve for Windows. Games and current load affect how many clients fit.",
   "performance.bench.why.previewOff": "Tắt xem trước ở Trang chủ: các client giữ lại thời gian GPU mà hình trực tiếp tiêu tốn.",
   "browse.tab.roblox": "Roblox",
   "browse.tab.limiteds": "Limited",
@@ -1942,5 +1942,12 @@
   "troubleshooter.resolved": "Resolved",
   "troubleshooter.repairFailed": "Failed",
   "troubleshooter.next": "Next action: {action}",
-  "troubleshooter.waitToRetry": "Wait {seconds} seconds before trying again."
+  "troubleshooter.waitToRetry": "Wait {seconds} seconds before trying again.",
+  "performance.preset.ultraAlts": "Ultra Alts",
+  "performance.tagUltraAlts": "Lowest resource use",
+  "performance.ultraFps": "Targets 5 FPS where supported",
+  "performance.ultraScope": "Uses Roblox’s graphics settings and Windows background limits. Existing account profiles and manual launch caps still apply.",
+  "performance.specs.limited": "Below the minimum estimate",
+  "performance.specs.busy": "This PC is busy right now. Current launch headroom may be lower.",
+  "performance.bench.noHeadroom": "No additional headroom at the measured load"
 }

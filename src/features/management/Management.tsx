@@ -12,7 +12,7 @@ import { SettingRow } from "../settings/kit/SettingRow";
 const MANAGEMENT = ["management"] as const;
 const DIAGNOSIS = ["troubleshooter"] as const;
 const BACKUPS = ["automaticBackups"] as const;
-const useManagement = () => useQuery({ queryKey: MANAGEMENT, queryFn: api.managementStatus, refetchInterval: 2000, refetchIntervalInBackground: true });
+const useManagement = () => useQuery({ queryKey: MANAGEMENT, queryFn: api.managementStatus, refetchInterval: 2000, refetchIntervalInBackground: false });
 export const useDiagnosis = (enabled: boolean, mode: "overview" | "repair") => useQuery({
   queryKey: DIAGNOSIS, queryFn: api.troubleshootDiagnose, enabled, retry: false,
   refetchInterval: (query) => mode === "overview" ? 15_000 :

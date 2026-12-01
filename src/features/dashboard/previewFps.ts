@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { t } from "../../i18n";
 import { readStored, writeStored } from "../../ui/stored";
 
-/** Live preview frame rates, 0 for Off (a still picture now and then); the choice is remembered on
+/** Live preview frame rates, 0 for Off (window status only); the choice is remembered on
  * this PC and shared by the Dashboard and the Performance tab. */
 export const PREVIEW_FPS = [0, 1, 5, 15, 30, 60] as const;
 export type PreviewFps = (typeof PREVIEW_FPS)[number];

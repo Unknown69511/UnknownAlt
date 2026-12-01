@@ -1700,7 +1700,7 @@ async function handle(cmd: string, args: Args): Promise<unknown> {
 
     case "performance_specs":
       await sleep(300);
-      return { cpu: "AMD Ryzen 5 5600 6-Core Processor", threads: 12, ramMb: 16_384, gpu: "NVIDIA GeForce RTX 3060", vramMb: 12_288, integrated: false, rooms: { maxAlts: 18, balanced: 12, defaults: 7 } };
+      return { cpu: "AMD Ryzen 5 5600 6-Core Processor", threads: 12, ramMb: 16_384, gpu: "NVIDIA GeForce RTX 3060", vramMb: 12_288, integrated: false, pressure: preview.has("busyPc"), rooms: { ultraAlts: 19, maxAlts: 18, balanced: 12, defaults: 7 } };
 
     case "plugin:dialog|save":
       return `C:\\Users\\you\\Documents\\${args.options?.defaultPath ?? "backup.unknownalt"}`;

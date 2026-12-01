@@ -1731,7 +1731,7 @@
   "performance.specs.recommended": "Rekommenderas",
   "performance.specs.notAll": "Ungefär {n} av dina {m} konton får plats",
   "performance.specs.gpu": "{gpu}, {gb} GB videominne",
-  "performance.specs.hint": "Grova siffror från datorns specifikationer; spelet ändrar dem. Använd Mät under För den här datorn för riktiga siffror.",
+  "performance.specs.hint": "Hardware estimates include a reserve for Windows. Games and current load affect how many clients fit.",
   "performance.bench.why.previewOff": "Förhandsvisningar på Hem av: klienterna behåller den GPU-tid en livebild kostar.",
   "browse.tab.roblox": "Roblox",
   "browse.tab.limiteds": "Limiteds",
@@ -2003,5 +2003,12 @@
   "troubleshooter.resolved": "Resolved",
   "troubleshooter.repairFailed": "Failed",
   "troubleshooter.next": "Next action: {action}",
-  "troubleshooter.waitToRetry": "Wait {seconds} seconds before trying again."
+  "troubleshooter.waitToRetry": "Wait {seconds} seconds before trying again.",
+  "performance.preset.ultraAlts": "Ultra Alts",
+  "performance.tagUltraAlts": "Lowest resource use",
+  "performance.ultraFps": "Targets 5 FPS where supported",
+  "performance.ultraScope": "Uses Roblox’s graphics settings and Windows background limits. Existing account profiles and manual launch caps still apply.",
+  "performance.specs.limited": "Below the minimum estimate",
+  "performance.specs.busy": "This PC is busy right now. Current launch headroom may be lower.",
+  "performance.bench.noHeadroom": "No additional headroom at the measured load"
 }

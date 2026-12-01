@@ -238,7 +238,8 @@ export function PresetsPanel({ block }: { block?: string }) {
   // A pick naming no setting would match any settings (isApplied skips what it leaves out).
   const candidates = [...PRESETS, ...(picked && named(picked) ? [{ label: "performance.bench.title" as Key, profile: picked }] : [])];
   const accounts = useAccounts().data ?? [];
-  const active = ownCaps(accounts) ? undefined : candidates.find((p) => isApplied(p.profile, settings));
+  const [fps] = usePreviewFps();
+  const active = ownCaps(accounts) ? undefined : candidates.find((p) => isApplied(p.profile, settings) && (p.profile.previewFps == null || p.profile.previewFps === fps));
   const using = active ? t("performance.using", { name: t(active.label) }) : t("performance.custom");
   // By specs alone: rough, but there before any client runs. Until it answers, the cards are as they were.
   const specs = useQuery({ queryKey: ["specs"], queryFn: api.performanceSpecs, staleTime: 5 * 60_000 }).data;
@@ -247,6 +248,7 @@ export function PresetsPanel({ block }: { block?: string }) {
   const fitOf = (id: string) => {
     if (!specs || !(id in specs.rooms)) return undefined;
     const n = specs.rooms[id as keyof typeof specs.rooms];
+    if (n === 0) return t("performance.specs.limited");
     return id === pick && n < want ? t("performance.specs.notAll", { n: fmtNum(n), m: fmtNum(want) }) : t("performance.bench.room", { n: fmtNum(n) });
   };
   const gb = (mb: number) => fmtNum(mb / 1024, { maximumFractionDigits: 1 });
@@ -271,6 +273,7 @@ export function PresetsPanel({ block }: { block?: string }) {
           {[t("performance.bench.pc", { cores: fmtNum(specs.threads), gb: gb(specs.ramMb) }), specs.cpu, specs.gpu && t("performance.specs.gpu", { gpu: specs.gpu, gb: gb(specs.vramMb) })].filter(Boolean).join(" · ")}
           <br />
           {t("performance.specs.hint")}
+          {specs.pressure && <> <span className="text-[var(--warn)]">{t("performance.specs.busy")}</span></>}
         </p>
       )}
     </section>

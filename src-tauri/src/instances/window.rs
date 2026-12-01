@@ -112,8 +112,9 @@ pub fn preview(pid: Option<u32>, max_w: Option<u32>) -> Preview {
     if !iconic && let Some(max_w) = max_w {
         super::capture::request(hwnd, max_w);
     }
-    let shot = super::capture::last(hwnd);
-    Preview { status: status_of(Some(iconic), shot.is_some(), super::capture::unsupported(hwnd)), hidden: iconic, shot }
+    let shot = max_w.and_then(|_| super::capture::last(hwnd));
+    let unsupported = max_w.is_none() || super::capture::unsupported(hwnd);
+    Preview { status: status_of(Some(iconic), shot.is_some(), unsupported), hidden: iconic, shot }
 }
 
 /// An older UnknownALT's ghost: these extended style bits, drawn at alpha 1. Only ever read, to bring

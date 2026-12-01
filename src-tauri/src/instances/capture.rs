@@ -8,13 +8,13 @@
 //! and only that small copy is read back, once the GPU is done with it: the worker never waits for
 //! a GPU busy with the games, it looks again `SOON`. Asking (`request`) never waits for the worker
 //! and the newest picture is kept per window (`last`), so a stuck worker only makes pictures older,
-//! and they outlive the capture. Where Windows can't capture without its yellow frame around the game
+//! and they expire shortly after the capture stops. Where Windows can't capture without its yellow frame around the game
 //! (before Windows 11 / Windows 10 21H2 server), nothing is captured: the frame would sit around
 //! the client the user plays. There (`unsupported`) Windows draws the cards' pictures (`thumbs`).
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender, TrySendError};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -42,6 +42,8 @@ use super::window::{Shot, Thumb};
 
 /// A capture nobody asked a picture of for this long is closed.
 const IDLE: Duration = Duration::from_secs(5);
+/// Keep a recent still briefly for minimized clients.
+const SHOT_TTL: Duration = Duration::from_secs(15);
 /// How soon the worker looks again at a copy the GPU hasn't finished, or a capture that has no frame yet.
 const SOON: Duration = Duration::from_millis(15);
 /// How long a new capture is looked at `SOON` for its first frame, without being asked again.
@@ -55,7 +57,7 @@ struct Request {
     max_w: u32,
 }
 
-/// The newest picture of each window; a window that is gone loses its picture in the sweep (`run`).
+/// The newest picture of each recently captured window.
 static SHOTS: LazyLock<Mutex<HashMap<isize, Shot>>> = LazyLock::new(Mutex::default);
 /// Numbers pictures from 1, so the dashboard can skip one it has (0: it has none).
 static NEXT_SEQ: AtomicU32 = AtomicU32::new(1);
@@ -76,21 +78,20 @@ fn refused() -> MutexGuard<'static, HashMap<isize, Instant>> {
 
 /// Asks for a new picture of the window, at most `max_w` pixels wide (a power-of-two step down from
 /// its size); `last` has it once a frame came. The window must not be minimized (nothing is drawn
-/// then). Nothing where capturing doesn't work. ponytail: the queue has no bound, a stuck worker
-/// costs some 16 bytes per request.
+/// then). Requests are dropped if the capture worker is busy. The previous picture can still be used.
 pub fn request(hwnd: HWND, max_w: u32) {
     if UNAVAILABLE.load(Ordering::Relaxed) {
         return;
     }
-    static WORKER: OnceLock<Sender<Request>> = OnceLock::new();
+    static WORKER: OnceLock<SyncSender<Request>> = OnceLock::new();
     let worker = WORKER.get_or_init(|| {
-        let (tx, rx) = mpsc::channel();
+        let (tx, rx) = mpsc::sync_channel(64);
         if let Err(e) = std::thread::Builder::new().name("capture".into()).spawn(move || run(&rx)) {
             log::warn!("live previews off: {e}");
         }
         tx
     });
-    if worker.send(Request { hwnd: hwnd.0 as isize, max_w }).is_err() {
+    if let Err(TrySendError::Disconnected(_)) = worker.try_send(Request { hwnd: hwnd.0 as isize, max_w }) {
         static DEAD: std::sync::Once = std::sync::Once::new();
         DEAD.call_once(|| log::warn!("live previews off: the capture worker is not running"));
         UNAVAILABLE.store(true, Ordering::Relaxed);
@@ -99,7 +100,7 @@ pub fn request(hwnd: HWND, max_w: u32) {
 
 /// The window's newest picture, however old.
 pub fn last(hwnd: HWND) -> Option<Shot> {
-    shots().get(&(hwnd.0 as isize)).cloned()
+    shots().get(&(hwnd.0 as isize)).filter(|shot| shot.at.elapsed() < SHOT_TTL).cloned()
 }
 
 /// Whether the window can't be captured here: not on this PC, no Direct3D device, or Windows
@@ -167,8 +168,14 @@ fn run(requests: &Receiver<Request>) {
     loop {
         // Only the newest request per window matters: a backlog is gone in one go.
         let mut wanted = HashMap::new();
-        let wait = if captures.values().any(Capture::waiting) { SOON } else { IDLE };
-        match requests.recv_timeout(wait) {
+        let idle = captures.is_empty() && gpu.is_none() && shots().is_empty() && refused().is_empty();
+        let incoming = if idle {
+            requests.recv().map_err(|_| RecvTimeoutError::Disconnected)
+        } else {
+            let wait = if captures.values().any(Capture::waiting) { SOON } else { IDLE };
+            requests.recv_timeout(wait)
+        };
+        match incoming {
             Ok(r) => {
                 wanted.insert(r.hwnd, r.max_w);
                 wanted.extend(requests.try_iter().map(|r| (r.hwnd, r.max_w)));
@@ -215,8 +222,9 @@ fn run(requests: &Receiver<Request>) {
             });
             // SAFETY: asks whether a handle still names a window.
             let exists = |h: &isize| unsafe { IsWindow(Some(HWND(*h as _))) }.as_bool();
-            shots().retain(|h, _| exists(h));
-            refused().retain(|h, _| exists(h));
+            shots().retain(|h, shot| shot.at.elapsed() < SHOT_TTL && exists(h));
+            refused().retain(|h, at| at.elapsed() < SHOT_TTL && exists(h));
+            if captures.is_empty() { gpu = None; }
         }
     }
 }

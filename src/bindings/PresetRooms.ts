@@ -3,4 +3,4 @@
 /**
  * About how many clients fit under each preset (`presets.ts`).
  */
-export type PresetRooms = { maxAlts: number, balanced: number, defaults: number, };
+export type PresetRooms = { ultraAlts: number, maxAlts: number, balanced: number, defaults: number, };

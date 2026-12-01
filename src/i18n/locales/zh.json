@@ -1674,7 +1674,7 @@
   "performance.specs.recommended": "推荐",
   "performance.specs.notAll": "你的 {m} 个账号中大约能容纳 {n} 个",
   "performance.specs.gpu": "{gpu}，显存 {gb} GB",
-  "performance.specs.hint": "根据这台电脑配置的粗略估计，会因游戏而变化。在“适合这台电脑”中点击“测量”可获得实际数值。",
+  "performance.specs.hint": "Hardware estimates include a reserve for Windows. Games and current load affect how many clients fit.",
   "performance.bench.why.previewOff": "关闭主页预览：客户端可保留实时画面所占用的 GPU 时间。",
   "browse.tab.roblox": "Roblox",
   "browse.tab.limiteds": "限量物品",
@@ -1942,5 +1942,12 @@
   "troubleshooter.resolved": "Resolved",
   "troubleshooter.repairFailed": "Failed",
   "troubleshooter.next": "Next action: {action}",
-  "troubleshooter.waitToRetry": "Wait {seconds} seconds before trying again."
+  "troubleshooter.waitToRetry": "Wait {seconds} seconds before trying again.",
+  "performance.preset.ultraAlts": "Ultra Alts",
+  "performance.tagUltraAlts": "Lowest resource use",
+  "performance.ultraFps": "Targets 5 FPS where supported",
+  "performance.ultraScope": "Uses Roblox’s graphics settings and Windows background limits. Existing account profiles and manual launch caps still apply.",
+  "performance.specs.limited": "Below the minimum estimate",
+  "performance.specs.busy": "This PC is busy right now. Current launch headroom may be lower.",
+  "performance.bench.noHeadroom": "No additional headroom at the measured load"
 }

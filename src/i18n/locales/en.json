@@ -65,7 +65,7 @@
   "debug.reportSaved": "Diagnostics saved",
   "debug.reportFilter": "Text file",
   "performance.presets": "Presets",
-  "performance.preset.maxAlts": "Max alts",
+  "performance.preset.maxAlts": "Max Alts",
   "performance.preset.balanced": "Balanced",
   "performance.preset.defaults": "Roblox defaults",
   "performance.title": "Performance",
@@ -1741,7 +1741,7 @@
   "performance.specs.recommended": "Recommended",
   "performance.specs.notAll": "About {n} of your {m} accounts fit",
   "performance.specs.gpu": "{gpu}, {gb} GB video memory",
-  "performance.specs.hint": "Rough numbers from this PC's specs; the game changes them. Measure under For this PC for real ones.",
+  "performance.specs.hint": "Hardware estimates include a reserve for Windows. Games and current load affect how many clients fit.",
   "performance.bench.why.previewOff": "Home's previews off: the clients keep the GPU time a live picture costs.",
   "settings.encryptionMoreDpapi": "Windows encrypts the vault for your Windows account: another PC or another Windows user can't open it, though software running as you can. Set a master password if you want UnknownALT to lock against software running on your account too. In Windows sign-in mode, Windows Hello confirms reveal, copy and export in the UI.",
   "browse.tab.roblox": "Roblox",
@@ -2003,5 +2003,12 @@
   "troubleshooter.resolved": "Resolved",
   "troubleshooter.repairFailed": "Failed",
   "troubleshooter.next": "Next action: {action}",
-  "troubleshooter.waitToRetry": "Wait {seconds} seconds before trying again."
+  "troubleshooter.waitToRetry": "Wait {seconds} seconds before trying again.",
+  "performance.preset.ultraAlts": "Ultra Alts",
+  "performance.tagUltraAlts": "Lowest resource use",
+  "performance.ultraFps": "Targets 5 FPS where supported",
+  "performance.ultraScope": "Uses Roblox’s graphics settings and Windows background limits. Existing account profiles and manual launch caps still apply.",
+  "performance.specs.limited": "Below the minimum estimate",
+  "performance.specs.busy": "This PC is busy right now. Current launch headroom may be lower.",
+  "performance.bench.noHeadroom": "No additional headroom at the measured load"
 }

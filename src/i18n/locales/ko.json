@@ -1674,7 +1674,7 @@
   "performance.specs.recommended": "추천",
   "performance.specs.notAll": "계정 {m}개 중 약 {n}개까지 가능",
   "performance.specs.gpu": "{gpu}, 비디오 메모리 {gb} GB",
-  "performance.specs.hint": "이 PC 사양으로 낸 대략적인 수치예요. 게임에 따라 달라져요. 실제 수치는 “이 PC에 맞게”에서 측정하세요.",
+  "performance.specs.hint": "Hardware estimates include a reserve for Windows. Games and current load affect how many clients fit.",
   "performance.bench.why.previewOff": "홈 미리보기를 끄면 실시간 화면에 드는 GPU 시간을 클라이언트가 씁니다.",
   "browse.tab.roblox": "Roblox",
   "browse.tab.limiteds": "한정판",
@@ -1942,5 +1942,12 @@
   "troubleshooter.resolved": "Resolved",
   "troubleshooter.repairFailed": "Failed",
   "troubleshooter.next": "Next action: {action}",
-  "troubleshooter.waitToRetry": "Wait {seconds} seconds before trying again."
+  "troubleshooter.waitToRetry": "Wait {seconds} seconds before trying again.",
+  "performance.preset.ultraAlts": "Ultra Alts",
+  "performance.tagUltraAlts": "Lowest resource use",
+  "performance.ultraFps": "Targets 5 FPS where supported",
+  "performance.ultraScope": "Uses Roblox’s graphics settings and Windows background limits. Existing account profiles and manual launch caps still apply.",
+  "performance.specs.limited": "Below the minimum estimate",
+  "performance.specs.busy": "This PC is busy right now. Current launch headroom may be lower.",
+  "performance.bench.noHeadroom": "No additional headroom at the measured load"
 }

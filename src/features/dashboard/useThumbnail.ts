@@ -3,112 +3,134 @@ import { api } from "../../api";
 import type { PreviewFps } from "./previewFps";
 import { showWindowThumb } from "./windowThumbs";
 
-/** How often a hidden UnknownAlt window looks again whether it is shown. */
-const HIDDEN_MS = 1000;
-
-/** All cards together ask for at most this many pictures a second: each costs the GPU a copy of the
- * client's whole window, taken from the games. shortcut: a guess, tune it from measurements with many clients. */
-const PICTURES_PER_SECOND = 20;
-/** While UnknownAlt isn't the window in front (a client is being played), each card asks at most this often. */
-const UNFOCUSED_MS = 1000;
-/** With previews Off: a still picture this often, the status every `STATUS_MS` between them. */
-const STILL_MS = 10_000;
-/** A picture counts as old from this age, and only after asking this long without a break. */
-const STALE_MS = 3000;
 const STATUSES = ["live", "minimized", "noWindow", "pending", "unsupported"] as const;
 export type PictureStatus = (typeof STATUSES)[number];
-/** The cards scrolled into view, sharing `PICTURES_PER_SECOND`. */
-let cardsInView = 0;
 
-/** How often the client's status is asked while Windows draws its picture (`windowThumbs`) or previews are Off. */
-const STATUS_MS = 1000;
+const PICTURES_PER_SECOND = 20;
+const STATUS_MS = 4000;
+const STALE_MS = 3000;
+let nextPictureAt = 0;
 
-/** Draws the client's window on `canvas` up to `fps` times a second while the UnknownAlt window is
- * visible, one request in flight at a time; a request that gets no new picture changes nothing on
- * the canvas; `fps` 0 (Off): a still picture every `STILL_MS`. Where pictures can't be taken without
- * Windows' yellow frame ("unsupported"), Windows draws the client over the canvas's box instead
- * (`windowThumbs`), except with previews Off, dimmed while `covered` or the
- * pointer or focus is in the card. `status`: what the client's window is doing (`window::Status`),
- * null before the first answer; `painted`: the box holds a picture, maybe an old one; `ageS`:
- * seconds since its picture, when it is live and that has gone on too long. */
+const visibleCards = new Set<Element>();
+const watchers = new Map<Element, { visible: (shown: boolean) => void; refresh: () => void }>();
+const refreshAll = () => watchers.forEach((watcher) => watcher.refresh());
+
+function listen(active: boolean) {
+  const method = active ? "addEventListener" : "removeEventListener";
+  document[method]("visibilitychange", refreshAll);
+  window[method]("focus", refreshAll);
+  window[method]("blur", refreshAll);
+}
+const observer = new IntersectionObserver((entries) => {
+  for (const entry of entries) {
+    const update = watchers.get(entry.target);
+    if (!update) continue;
+    if (entry.isIntersecting) visibleCards.add(entry.target);
+    else visibleCards.delete(entry.target);
+    update.visible(entry.isIntersecting);
+  }
+});
+
+/** No frame requests while hidden, offscreen, or Off. An unfocused visible window receives
+ * fewer captures, and a single budget spreads work across all visible cards. */
 export function useThumbnail(id: string, canvas: RefObject<HTMLCanvasElement | null>, fps: PreviewFps, covered: RefObject<boolean>) {
   const [status, setStatus] = useState<PictureStatus | null>(null);
   const [painted, setPainted] = useState(false);
   const [ageS, setAgeS] = useState<number | null>(null);
   useEffect(() => {
-    let stop = false;
-    let timer: number | undefined;
-    let known = 0;
-    // Nothing was asked for while out of sight: a picture isn't old until asked for a while again.
-    let wasVisible = false;
-    let askingSince = 0;
-    let wasLive = false;
-    let stillAt = -Infinity;
-    // Windows draws the picture: ends that.
-    let thumb: (() => void) | null = null;
-    // A card scrolled out of sight costs no pictures.
+    const mounted = canvas.current;
+    if (!mounted) return;
+    const el: HTMLCanvasElement = mounted;
+    let stopped = false;
     let inView = false;
-    const seen = new IntersectionObserver((entries) => {
-      const now = entries[entries.length - 1].isIntersecting;
-      if (now !== inView) cardsInView += now ? 1 : -1;
-      inView = now;
-    });
-    if (canvas.current) seen.observe(canvas.current);
-    const tick = async () => {
+    let pending = false;
+    let timer = 0;
+    let generation = 0;
+    let known = 0;
+    let askingSince = 0;
+    let thumb: (() => void) | undefined;
+    const visible = () => inView && !document.hidden;
+    const release = () => { thumb?.(); thumb = undefined; };
+
+    if (!fps) {
+      el.width = 0;
+      el.height = 0;
+      setPainted(false);
+      setAgeS(null);
+    }
+
+    function schedule(delay: number) {
+      clearTimeout(timer);
+      if (!stopped && visible()) timer = window.setTimeout(tick, delay);
+    }
+
+    async function tick() {
+      if (pending || stopped || !visible()) return;
       const started = performance.now();
-      const el = canvas.current;
-      const visible = document.visibilityState === "visible" && inView;
-      if (visible && !wasVisible) askingSince = started;
-      wasVisible = visible;
-      if (el && visible) {
-        try {
-          // Off: between stills only the status (width 0).
-          const still = fps > 0 || started - stillAt >= STILL_MS;
-          if (fps === 0 && still) stillAt = started;
-          const width = Math.min(fps <= 5 ? 480 : 960, Math.max(320, Math.round(el.clientWidth * devicePixelRatio)));
-          const buf = await api.instanceThumbnail(id, still ? width : 0, known);
-          if (stop) return;
-          const head = new DataView(buf);
-          const [w, h, code, age] = [head.getUint32(0, true), head.getUint32(4, true), head.getUint32(8, true), head.getUint32(20, true)];
-          if (buf.byteLength > 24) {
-            // Resizing clears the canvas and costs a reallocation: only when the size changes.
-            if (el.width !== w) el.width = w;
-            if (el.height !== h) el.height = h;
-            el.getContext("2d")?.putImageData(new ImageData(new Uint8ClampedArray(buf, 24, w * h * 4), w, h), 0, 0);
-            known = head.getUint32(16, true);
-            setPainted(true);
-          }
-          // No frame-free capture here: Windows draws it, live, while the window is up.
-          const byWindows = STATUSES[code] === "unsupported" && fps > 0;
-          if (byWindows && !thumb) {
+      const focus = document.hasFocus();
+      const budget = focus ? PICTURES_PER_SECOND : 4;
+      // DWM draws on focus. Check window state occasionally so it can switch back to capture.
+      const pictures = fps > 0 && !thumb;
+      if (pictures && started < nextPictureAt) return schedule(Math.ceil(nextPictureAt - started));
+      if (pictures) nextPictureAt = started + 1000 / budget;
+      const epoch = generation;
+      pending = true;
+      try {
+        const width = pictures ? Math.min(fps <= 5 || !focus ? 480 : 960, Math.max(160, Math.round(el.clientWidth * devicePixelRatio))) : 0;
+        const buf = await api.instanceThumbnail(id, width, known);
+        if (stopped || !visible() || epoch !== generation || buf.byteLength < 24) return;
+        const head = new DataView(buf);
+        const [w, h, code, age] = [head.getUint32(0, true), head.getUint32(4, true), head.getUint32(8, true), head.getUint32(20, true)];
+        if (width && w > 0 && h > 0 && buf.byteLength === 24 + w * h * 4) {
+          if (el.width !== w) el.width = w;
+          if (el.height !== h) el.height = h;
+          el.getContext("2d")?.putImageData(new ImageData(new Uint8ClampedArray(buf, 24), w, h), 0, 0);
+          known = head.getUint32(16, true);
+          setPainted(true);
+        }
+        const state = STATUSES[code];
+        if (state === "unsupported" && fps && focus) {
+          if (!thumb) {
             const tile = el.closest(".tile");
             thumb = showWindowThumb(id, el.parentElement ?? el, () => !!covered.current || !!tile?.matches(":hover, :focus-within"));
-            setPainted(true);
-          } else if (!byWindows && thumb) {
-            thumb();
-            thumb = null;
           }
-          setStatus(byWindows ? "live" : STATUSES[code]);
-          // Back from minimized or no window: no picture came meanwhile, as when out of sight.
-          const live = STATUSES[code] === "live";
-          if (live && !wasLive) askingSince = performance.now();
-          wasLive = live;
-          setAgeS(fps > 0 && live && age >= STALE_MS && performance.now() - askingSince >= STALE_MS ? Math.floor(age / 1000) : null);
-        } catch {
-          // Ended or not started: the card goes with the next instances list.
+        } else release();
+        setStatus(thumb ? "live" : state);
+        setAgeS(width && state === "live" && age >= STALE_MS && started - askingSince >= STALE_MS ? Math.floor(age / 1000) : null);
+      } catch {
+        // A stopped client will leave on the next instance change.
+      } finally {
+        pending = false;
+        if (epoch !== generation) schedule(0);
+        else {
+          const period = !fps || thumb ? STATUS_MS : Math.max(1000 / fps, visibleCards.size * 1000 / budget, focus ? 0 : 1000);
+          schedule(Math.max(8, period - (performance.now() - started)));
         }
       }
-      const asked = thumb || fps === 0 ? STATUS_MS : Math.max(1000 / fps, (cardsInView * 1000) / PICTURES_PER_SECOND);
-      const delay = document.hasFocus() ? asked : Math.max(asked, UNFOCUSED_MS);
-      if (!stop) timer = window.setTimeout(tick, visible ? Math.max(0, delay - (performance.now() - started)) : HIDDEN_MS);
-    };
-    void tick();
+    }
+
+    function refresh() {
+      ++generation;
+      release();
+      askingSince = performance.now();
+      schedule(0);
+    }
+
+    if (!watchers.size) listen(true);
+    watchers.set(el, { refresh, visible: (shown) => {
+      if (inView === shown) return;
+      inView = shown;
+      refresh();
+    } });
+    observer.observe(el);
     return () => {
-      stop = true;
+      stopped = true;
       clearTimeout(timer);
-      thumb?.();
-      seen.disconnect();
-      if (inView) cardsInView--;
+      release();
+      observer.unobserve(el);
+      visibleCards.delete(el);
+      watchers.delete(el);
+      if (!watchers.size) listen(false);
     };
   }, [id, canvas, fps, covered]);
   return { status, painted, ageS };

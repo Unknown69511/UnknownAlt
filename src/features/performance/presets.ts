@@ -18,6 +18,20 @@ export type Preset = { id: string; label: Key; tag: Key; facts: () => string[]; 
 /** One-click setups: a profile each, reviewed like any other. `id`: its search entry. */
 export const PRESETS: readonly Preset[] = [
   {
+    id: "ultraAlts",
+    label: "performance.preset.ultraAlts",
+    tag: "performance.tagUltraAlts",
+    facts: () => [
+      t("performance.ultraFps"), t("settings.lowGraphics"), t("dashboard.previewsOff"),
+      t("settings.minimize"), t("performance.factBg", { n: 15 }), t("performance.ultraScope"), t("performance.factNextLaunch"),
+    ],
+    profile: {
+      fpsCap: 5, lowGraphics: true, lighterRendering: false, minimizeOnLaunch: true, tinyOnLaunch: true,
+      microWidth: 240, microHeight: 180, trimEveryMin: 15, autoSpread: true, fairCap: true,
+      adaptive: { enabled: true, background: { cpuCap: 15, eco: true, trimEveryMin: null, affinity: null } }, previewFps: 0,
+    },
+  },
+  {
     id: "maxAlts",
     label: "performance.preset.maxAlts",
     tag: "performance.tagMaxAlts",
@@ -52,11 +66,12 @@ export const PRESETS: readonly Preset[] = [
   },
 ];
 
-/** The best-looking preset whose rough room fits `want` clients; Max alts when none does. Roblox
+/** The best-looking preset whose rough room fits `want` clients; Ultra Alts when none does. Roblox
  * defaults' full graphics are left out on an integrated GPU. */
 export function recommend(rooms: PresetRooms, want: number, integrated: boolean): keyof PresetRooms {
   if (!integrated && rooms.defaults >= want) return "defaults";
-  return rooms.balanced >= want ? "balanced" : "maxAlts";
+  if (rooms.balanced >= want) return "balanced";
+  return rooms.maxAlts >= want ? "maxAlts" : "ultraAlts";
 }
 
 /** A setting a profile can carry (the preview rate is this PC's, not a setting). */

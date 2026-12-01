@@ -1959,7 +1959,7 @@
   "performance.specs.recommended": "موصى به",
   "performance.specs.notAll": "يتسع لنحو {n} من حساباتك البالغة {m}",
   "performance.specs.gpu": "{gpu}، ذاكرة فيديو {gb} غيغابايت",
-  "performance.specs.hint": "أرقام تقريبية من مواصفات هذا الحاسوب، وتتغير حسب اللعبة. استخدم «قياس» في «لهذا الحاسوب» للحصول على أرقام حقيقية.",
+  "performance.specs.hint": "Hardware estimates include a reserve for Windows. Games and current load affect how many clients fit.",
   "performance.bench.why.previewOff": "إيقاف معاينات الصفحة الرئيسية: يحتفظ العملاء بوقت المعالج الرسومي الذي تكلفه الصورة الحية.",
   "browse.tab.roblox": "Roblox",
   "browse.tab.limiteds": "العناصر المحدودة",
@@ -2247,5 +2247,12 @@
   "troubleshooter.resolved": "Resolved",
   "troubleshooter.repairFailed": "Failed",
   "troubleshooter.next": "Next action: {action}",
-  "troubleshooter.waitToRetry": "Wait {seconds} seconds before trying again."
+  "troubleshooter.waitToRetry": "Wait {seconds} seconds before trying again.",
+  "performance.preset.ultraAlts": "Ultra Alts",
+  "performance.tagUltraAlts": "Lowest resource use",
+  "performance.ultraFps": "Targets 5 FPS where supported",
+  "performance.ultraScope": "Uses Roblox’s graphics settings and Windows background limits. Existing account profiles and manual launch caps still apply.",
+  "performance.specs.limited": "Below the minimum estimate",
+  "performance.specs.busy": "This PC is busy right now. Current launch headroom may be lower.",
+  "performance.bench.noHeadroom": "No additional headroom at the measured load"
 }

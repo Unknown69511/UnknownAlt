@@ -209,7 +209,7 @@ export function ForThisPc({ settings, previewFps, onReview }: { settings: Settin
               <span>{t("performance.bench.forN", { n: fmtNum(a.n) })}</span>
               <span>{t("performance.bench.pc", { cores: fmtNum(b.cores), gb: gb(b.ramMb) })}</span>
               <span>{t("performance.bench.each", { gb: gb(b.perMb), cores: num(b.perCores) })}</span>
-              {a.room !== null && <span>{t("performance.bench.room", { n: fmtNum(a.room) })}</span>}
+              {a.room !== null && <span>{a.room === 0 ? t("performance.bench.noHeadroom") : t("performance.bench.room", { n: fmtNum(a.room) })}</span>}
             </div>
             {b.underLimits && <p className="text-[13px] text-fg-3" data-rise>{t("performance.bench.underLimits")}</p>}
             {!offers ? (

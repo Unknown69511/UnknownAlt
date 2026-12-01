@@ -104,7 +104,7 @@ export function ReviewDialog({ profile, settings, facts, onApplied, onClose }: {
   const running = (useInstances().data ?? []).filter((i) => isLive(i) && (!chosen || picked.includes(i.accountId)));
   // One still loading gets these when it reaches a game.
   const asRun = useRunAccounts() ?? [];
-  const reshape = running.filter((i) => i.state === "inGame" && !asRun.find((a) => a.id === i.accountId)?.fullQuality);
+  const reshape = running.filter((i) => !i.held && i.state === "inGame" && !asRun.find((a) => a.id === i.accountId)?.fullQuality);
   // Only when this turns them on: a client since brought back stays so when nothing changes. An
   // account's own profile decides for its clients, so applying to all leaves those alone.
   const turnsOn = (accountId: number, k: "tinyOnLaunch" | "minimizeOnLaunch") => {
@@ -149,7 +149,16 @@ export function ReviewDialog({ profile, settings, facts, onApplied, onClose }: {
         // 0 is Off.
         if (previewFps != null) setPreviewFps(previewFps as PreviewFps);
       }
-      await Promise.allSettled([...makeTiny.map((i) => api.instanceMicro(i.id, true)), ...hide.map((i) => api.instanceShow(i.id, "minimize"))]);
+      if (makeTiny.length || hide.length) {
+        const farm = await api.farmStatus().catch(() => null);
+        if (farm) {
+          const canShape = (i: (typeof running)[number]) => farm.settings.priorityAccount !== i.accountId;
+          await Promise.allSettled([
+            ...makeTiny.filter(canShape).map((i) => api.instanceMicro(i.id, true)),
+            ...hide.filter(canShape).map((i) => api.instanceShow(i.id, "minimize")),
+          ]);
+        }
+      }
       toast(t(running.length && nextLaunch ? "performance.appliedRelaunch" : "performance.applied"));
       onClose();
     } catch (e) {

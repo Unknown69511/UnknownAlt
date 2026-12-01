@@ -1731,7 +1731,7 @@
   "performance.specs.recommended": "Önerilen",
   "performance.specs.notAll": "{m} hesabınızdan yaklaşık {n} tanesi sığar",
   "performance.specs.gpu": "{gpu}, {gb} GB video belleği",
-  "performance.specs.hint": "Bu bilgisayarın özelliklerinden kaba tahmin; oyuna göre değişir. Gerçek sayılar için Bu bilgisayar için bölümünde Ölç'ü kullanın.",
+  "performance.specs.hint": "Hardware estimates include a reserve for Windows. Games and current load affect how many clients fit.",
   "performance.bench.why.previewOff": "Ana sayfa önizlemeleri kapalı: istemciler canlı bir görüntünün harcadığı GPU süresini korur.",
   "browse.tab.roblox": "Roblox",
   "browse.tab.limiteds": "Limitedler",
@@ -2003,5 +2003,12 @@
   "troubleshooter.resolved": "Resolved",
   "troubleshooter.repairFailed": "Failed",
   "troubleshooter.next": "Next action: {action}",
-  "troubleshooter.waitToRetry": "Wait {seconds} seconds before trying again."
+  "troubleshooter.waitToRetry": "Wait {seconds} seconds before trying again.",
+  "performance.preset.ultraAlts": "Ultra Alts",
+  "performance.tagUltraAlts": "Lowest resource use",
+  "performance.ultraFps": "Targets 5 FPS where supported",
+  "performance.ultraScope": "Uses Roblox’s graphics settings and Windows background limits. Existing account profiles and manual launch caps still apply.",
+  "performance.specs.limited": "Below the minimum estimate",
+  "performance.specs.busy": "This PC is busy right now. Current launch headroom may be lower.",
+  "performance.bench.noHeadroom": "No additional headroom at the measured load"
 }

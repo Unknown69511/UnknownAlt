@@ -1,5 +1,10 @@
 # UnknownALT 1.2.15
 
+- Added Ultra Alts with a 5 FPS target where supported, lowest graphics,
+  previews off, and tighter Windows limits for background clients.
+- Fixed hardware capacity estimates that showed zero on busy PCs. Reduced dashboard
+  metrics polling and released cached preview resources when they are no longer needed.
+- Matched the launch progress and running client indicators to the themed navigation buttons.
 - Verify the original problem after every repair and show Detected, Repairing,
   Resolved or Failed with the next action. Apply a cooldown to failed attempts.
 - Use per-account idle reminders without sending game input. Preserve the

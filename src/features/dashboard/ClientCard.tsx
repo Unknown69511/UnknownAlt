@@ -2,7 +2,7 @@ import { useRef, useState, type MouseEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "motion/react";
 import { api, type AccountSummary, type Instance } from "../../api";
-import { qk, useGroups, useMetrics, useSystemUsage, withGroupDefaults } from "../../data";
+import { qk, useClientMetrics, useGroups, useSystemRam, withGroupDefaults } from "../../data";
 import { isRtl, t } from "../../i18n";
 import { Button, IconButton } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
@@ -76,8 +76,8 @@ function tagsOf(i: Instance, a: AccountSummary | undefined, afkOn: boolean, defa
 /** CPU and memory as micro-bars that ease between the 2 s samples. Only this part renders for them,
  * not its card. */
 function Usage({ id }: { id: string }) {
-  const m = useMetrics().data?.find((x) => x.instanceId === id);
-  const ram = useSystemUsage(true).data?.memTotalMb;
+  const m = useClientMetrics(id).data;
+  const ram = useSystemRam().data;
   const commit = m && t("dashboard.memCommit", { memory: mb(m.memoryMb), commit: mb(m.privateMb) });
   return (
     <div className="home-usage">
@@ -193,8 +193,9 @@ export function ClientCard({ inst: i, account: a, detailed, width, menuOpen, onS
   const again = i.state === "disconnected" && !i.relaunching && a ? a : null;
   const pictureNote = status === "minimized" ? t("dashboard.minimized")
     : status === "noWindow" ? t("dashboard.noWindow")
+    : fps === 0 ? t("dashboard.previewsOff")
     : status === "pending" ? t("dashboard.waitingPicture")
-    : status === "unsupported" ? t(fps === 0 ? "dashboard.previewsOff" : "dashboard.noPreview")
+    : status === "unsupported" ? t("dashboard.noPreview")
     : "";
   // The one thing to know, by priority; a client in game with a live picture needs no pill.
   const pill: Pill | null = closing ? { tone: "neutral", label: t("launch.running.closing"), pulse: true }

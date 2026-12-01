@@ -4,8 +4,8 @@ import { overlayOpen } from "../../ui/a11y";
 
 /** Frame-free previews, where live ones would get Windows' yellow frame (`instances::thumbs`):
  * Windows draws each client over its card's picture box, on top of everything in UnknownAlt's window.
- * One loop places them all, each frame while something may be moving (`BURST_MS` after a scroll, a
- * pointer, a key, a transition or a dialog) and twice a second anyway (the client's window may have
+ * One loop places them all, up to 15 times per second while something may be moving (`BURST_MS` after a scroll, a
+ * pointer, a key, a transition or a dialog) and every two seconds anyway (the client's window may have
  * changed): an idle Overview costs no work each frame. None while a dialog or menu is open, for a box the view's edge cuts or
  * a toast covers; a dim one while the card's keys or pill sit over the picture. */
 type Card = { box: HTMLElement; view: HTMLElement | null; dim: () => boolean };
@@ -15,11 +15,13 @@ let timer = 0;
 let sent = "";
 let sentAt = 0;
 let movedAt = 0;
+let measuredAt = -Infinity;
+const LAYOUT_MS = 66;
 /** Sent again at least this often. */
-const REFRESH_MS = 500;
-/** Placed each frame for this long after something that may move a card. */
+const REFRESH_MS = 2000;
+/** Placement stays responsive for this long after something that may move a card. */
 const BURST_MS = 700;
-const WAKES = ["scroll", "wheel", "resize", "pointerover", "pointerout", "pointerdown", "pointermove", "focusin", "focusout", "keydown", "transitionrun", "animationstart", "toggle"];
+const WAKES = ["scroll", "wheel", "resize", "pointerover", "pointerout", "pointerdown", "focusin", "focusout", "keydown", "transitionrun", "animationstart", "toggle"];
 /** Dialogs opening, as their `open` attribute appears. */
 const opened = new MutationObserver(() => wake());
 /** A card or its scroller changing size moves the cards after it. */
@@ -38,19 +40,30 @@ const within = (r: DOMRect, v: { top: number; left: number; right: number; botto
 const overlaps = (a: DOMRect, b: DOMRect) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 
 function tick() {
+  const now = performance.now();
+  if (cards.size && !document.hidden && now - measuredAt < LAYOUT_MS) {
+    frame = requestAnimationFrame(tick);
+    return;
+  }
+  measuredAt = now;
   const places: ThumbPlace[] = [];
-  if (document.visibilityState === "visible" && !overlayOpen()) {
+  if (!document.hidden && document.hasFocus() && !overlayOpen()) {
     const toasts = document.querySelector<HTMLElement>(".toaster")?.getBoundingClientRect();
     const screen = { top: 0, left: 0, right: innerWidth, bottom: innerHeight };
+    const scrollBounds = new Map<HTMLElement, DOMRect>();
     for (const [id, c] of cards) {
       const r = c.box.getBoundingClientRect();
-      const inView = within(r, screen) && (!c.view || within(r, c.view.getBoundingClientRect()));
+      let view = c.view && scrollBounds.get(c.view);
+      if (c.view && !view) {
+        view = c.view.getBoundingClientRect();
+        scrollBounds.set(c.view, view);
+      }
+      const inView = within(r, screen) && (!view || within(r, view));
       if (r.width >= 1 && r.height >= 1 && inView && !(toasts?.height && overlaps(r, toasts))) {
         places.push({ id, x: r.left, y: r.top, width: r.width, height: r.height, dim: c.dim() });
       }
     }
   }
-  const now = performance.now();
   const key = JSON.stringify(places);
   if (key !== sent || now - sentAt >= REFRESH_MS) {
     sent = key;
@@ -60,12 +73,12 @@ function tick() {
   frame = 0;
   // The last card gone: the empty list above took every picture away.
   if (!cards.size) return stop();
-  if (document.hidden) return;
+  if (document.hidden || !document.hasFocus()) return;
   if (now - movedAt < BURST_MS) frame = requestAnimationFrame(tick);
   else timer = window.setTimeout(tick, REFRESH_MS);
 }
 
-/** Something may move a card: placed each frame for a while. */
+/** Something may move a card: track its position briefly. */
 function wake() {
   if (document.hidden) return;
   movedAt = performance.now();
@@ -78,7 +91,7 @@ function visibilityChanged() {
   cancelAnimationFrame(frame);
   clearTimeout(timer);
   frame = timer = 0;
-  if (document.hidden || !cards.size) tick();
+  if (document.hidden || !cards.size || !document.hasFocus()) tick();
   else wake();
 }
 
@@ -112,6 +125,7 @@ export function showWindowThumb(id: string, box: HTMLElement, dim: () => boolean
   return () => {
     if (cards.get(id)?.box === box) cards.delete(id);
     resized.unobserve(box.closest(".tile") ?? box);
+    if (view && !Array.from(cards.values()).some((other) => other.view === view)) resized.unobserve(view);
     if (!cards.size) visibilityChanged();
     else if (!document.hidden) wake();
   };

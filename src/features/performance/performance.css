@@ -12,7 +12,7 @@
     display: grid;
     gap: 16px;
   }
-  /* 200px: the three cards stay in one row in Settings' column at the smallest window. */
+  /* The presets wrap at narrow window widths. */
   .perf-presets {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));

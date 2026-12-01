@@ -29,7 +29,7 @@ export const AREAS: readonly AreaDef[] = [
     { ids: ["protectLogin", "protectMain", "signInWatch"] },
   ] },
   { id: "performance", label: "performance.title", icon: "gauge", description: "settings.goal.lighterSay", groups: [
-    { label: "performance.presets", ids: ["presets", "maxAlts", "balanced", "defaults"], panel: "presets" },
+    { label: "performance.presets", ids: ["presets", "ultraAlts", "maxAlts", "balanced", "defaults"], panel: "presets" },
     { label: "performance.bench.title", ids: ["bench"], panel: "bench" },
     { label: "performance.fineTune", ids: ["fpsCap", "lowGraphics", "lighterRendering", "customFlags", "minimize", "tinyOnLaunch", "mute"] },
     { label: "performance.section.cpuMemory", ids: ["adaptive", "fairCap", "spread", "trim", "memThrottle", "memRestart"] },

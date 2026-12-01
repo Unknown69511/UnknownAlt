@@ -43,7 +43,7 @@ export function Capsule({ show, label, layoutId, sheetLabel, sheet, children }: 
       {show && (
         <motion.span
           key="capsule"
-          className="inline-flex"
+          className="island-live"
           style={{ overflow: flying ? "visible" : "clip", overflowClipMargin: 6 }}
           initial={{ width: 0, opacity: 0 }}
           animate={{ width: "auto", opacity: 1, transition: { width: reduced ? { duration: 0 } : SPRING.size, opacity: TWEEN.fade } }}
@@ -62,7 +62,7 @@ export function Capsule({ show, label, layoutId, sheetLabel, sheet, children }: 
             onLayoutAnimationComplete={() => setFlying(false)}
             // The fly-in travels on the gentle spring (the only layout animation it runs).
             transition={{ layout: SPRING.gentle }}
-            className="island-capsule"
+            className="island-item island-capsule"
             data-rove
             tabIndex={-1}
             aria-label={label}

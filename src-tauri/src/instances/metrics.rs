@@ -3,7 +3,7 @@
 //! `PROCESS_QUERY_LIMITED_INFORMATION` handle checked against the client's start time; nothing
 //! reads the client's memory (no VM_READ).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -93,10 +93,12 @@ impl Sampler {
     /// a client whose process can't be read is left out.
     pub fn sample(&self, clients: &[(String, u32, u64, Limits)]) -> Vec<ClientMetrics> {
         // Home and Monitor poll every 2 s: with no client, no PC-wide GPU counter read for nothing.
+        let mut cache = self.cache.lock().unwrap_or_else(|e| e.into_inner());
         if clients.is_empty() {
+            *cache = None;
+            self.last.lock().unwrap_or_else(|e| e.into_inner()).clear();
             return Vec::new();
         }
-        let mut cache = self.cache.lock().unwrap_or_else(|e| e.into_inner());
         if let Some((until, m)) = cache.as_ref()
             && Instant::now() < *until
             && m.len() == clients.len()
@@ -108,17 +110,20 @@ impl Sampler {
             .inspect_err(|e| log::debug!("metrics: core count unknown, using 1: {e}"))
             .map_or(1, |n| n.get()) as f64;
         let mut last = self.last.lock().unwrap_or_else(|e| e.into_inner());
-        last.retain(|id, _| clients.iter().any(|c| c.0 == *id));
+        let active: HashSet<_> = clients.iter().map(|c| c.0.as_str()).collect();
+        last.retain(|id, _| active.contains(id.as_str()));
         let mut gpu = self.gpu.lock().unwrap_or_else(|e| e.into_inner());
         let gpu = gpu.get_or_insert_with(Gpu::open);
         // After opening the GPU counters, which can take seconds once: the cache lasts from here.
         // Not from the end of the read: a poll every 2 s would then keep finding it still fresh.
         let began = Instant::now();
         let mut gpu_read = self.gpu_read.lock().unwrap_or_else(|e| e.into_inner());
-        // Until it has values (the first read has no rate yet), as often as the rest; at once for a
-        // client it doesn't know, which would read as using no GPU.
-        let known = |u: &Usage| u.pct.as_ref().is_some_and(|m| clients.iter().all(|c| m.contains_key(&c.1)));
-        if !gpu_read.as_ref().is_some_and(|(at, u)| at.elapsed() < if known(u) { GPU_CACHE } else { CACHE }) {
+        // The first read warms up the rate counters. A client without a GPU engine entry
+        // may be idle or minimized, which isn't a reason to reread PC-wide counters.
+        if !gpu_read.as_ref().is_some_and(|(at, usage)| {
+            let interval = if usage.pct.is_some() || gpu.is_none() { GPU_CACHE } else { CACHE };
+            at.elapsed() < interval
+        }) {
             let usage = match gpu {
                 Some(g) => g.read(),
                 None => Usage { pct: None, mem_mb: None },

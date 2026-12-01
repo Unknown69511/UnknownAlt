@@ -231,6 +231,14 @@
     color: var(--fg-3);
   }
 
+  .island-live {
+    display: inline-flex;
+    height: var(--tile);
+    align-items: center;
+  }
+  .island-live + .island-live .island-sep {
+    display: none;
+  }
   .island-sep {
     width: 1px;
     height: 20px;
@@ -241,42 +249,17 @@
 
   /* Live activities: capsules that open island sheets. */
   .island-capsule {
-    position: relative;
-    z-index: 1;
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    flex: none;
-    height: var(--tile);
-    padding-inline: 10px 12px;
-    border-radius: var(--r-pill);
-    background: var(--island-inset);
-    box-shadow: inset 0 0 0 1px var(--line);
+    background: color-mix(in srgb, var(--accent) 13%, transparent);
     color: var(--fg);
-    font-size: var(--fs-small);
-    font-weight: 600;
     font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-    transition:
-      background-color var(--dur-fast) var(--ease-out),
-      color var(--dur-fast) var(--ease-out),
-      scale var(--dur-fast) var(--ease-out);
   }
-  .island-capsule::before {
-    content: "";
-    position: absolute;
-    inset: -4px -1px;
-  }
-  .island-capsule:hover {
-    background: color-mix(in srgb, var(--island-inset) 70%, var(--fg) 8%);
-  }
-  .island-capsule:active {
-    scale: var(--press-deep);
+  .island-capsule:hover,
+  .island-capsule:focus-visible {
+    background: color-mix(in srgb, var(--accent) 23%, transparent);
   }
   .island-capsule[aria-expanded="true"] {
     background: var(--accent);
     color: var(--on-accent);
-    box-shadow: inset 0 0 0 1px var(--accent-ring);
   }
   .island-capsule .capsule-detail {
     /* Holds its Swap: the leaving words sit over the arriving ones. */

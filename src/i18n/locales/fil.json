@@ -1731,7 +1731,7 @@
   "performance.specs.recommended": "Inirerekomenda",
   "performance.specs.notAll": "Kasya ang mga {n} sa {m} mong account",
   "performance.specs.gpu": "{gpu}, may {gb} GB na video memory",
-  "performance.specs.hint": "Tantiya mula sa specs ng PC na ito; nagbabago ito depende sa laro. Gamitin ang Sukatin sa Para sa PC na ito para sa totoong bilang.",
+  "performance.specs.hint": "Hardware estimates include a reserve for Windows. Games and current load affect how many clients fit.",
   "performance.bench.why.previewOff": "Naka-off ang mga preview sa Home: nananatili sa mga client ang GPU time na kailangan ng live na larawan.",
   "browse.tab.roblox": "Roblox",
   "browse.tab.limiteds": "Limiteds",
@@ -2003,5 +2003,12 @@
   "troubleshooter.resolved": "Resolved",
   "troubleshooter.repairFailed": "Failed",
   "troubleshooter.next": "Next action: {action}",
-  "troubleshooter.waitToRetry": "Wait {seconds} seconds before trying again."
+  "troubleshooter.waitToRetry": "Wait {seconds} seconds before trying again.",
+  "performance.preset.ultraAlts": "Ultra Alts",
+  "performance.tagUltraAlts": "Lowest resource use",
+  "performance.ultraFps": "Targets 5 FPS where supported",
+  "performance.ultraScope": "Uses Roblox’s graphics settings and Windows background limits. Existing account profiles and manual launch caps still apply.",
+  "performance.specs.limited": "Below the minimum estimate",
+  "performance.specs.busy": "This PC is busy right now. Current launch headroom may be lower.",
+  "performance.bench.noHeadroom": "No additional headroom at the measured load"
 }

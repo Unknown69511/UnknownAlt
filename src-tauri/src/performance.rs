@@ -381,6 +381,7 @@ fn fit(all: f64, other: f64, per: f64, fixed: u32) -> u32 {
 
 // shortcut: guessed per-client costs, unmeasured and game-dependent; tune from real benchmarks of each preset.
 /// What one client costs under each preset, by specs alone (no client measured): MB, cores.
+const PER_CLIENT_ULTRA_ALTS: (f64, f64) = (600.0, 0.075);
 const PER_CLIENT_MAX_ALTS: (f64, f64) = (600.0, 0.10);
 const PER_CLIENT_BALANCED: (f64, f64) = (900.0, 0.30);
 const PER_CLIENT_DEFAULTS: (f64, f64) = (1400.0, 0.90);
@@ -392,6 +393,7 @@ const INTEGRATED_BELOW_MB: f64 = 512.0;
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct PresetRooms {
+    pub ultra_alts: u32,
     pub max_alts: u32,
     pub balanced: u32,
     pub defaults: u32,
@@ -410,15 +412,29 @@ pub struct Specs {
     pub gpu: Option<String>,
     pub vram_mb: f64,
     pub integrated: bool,
+    pub pressure: bool,
     pub rooms: PresetRooms,
 }
 
-/// About how many clients fit under each preset, by the guessed costs (pure). `other_*`: what
-/// everything but the clients uses now.
-pub fn spec_rooms(ram_mb: f64, other_mb: f64, cores: u32, other_cores: f64) -> PresetRooms {
-    let cores = f64::from(cores.max(1));
-    let room = |(mb, per_cores): (f64, f64)| fit(ram_mb, other_mb, mb, 0).min(fit(cores, other_cores, per_cores, 0));
-    PresetRooms { max_alts: room(PER_CLIENT_MAX_ALTS), balanced: room(PER_CLIENT_BALANCED), defaults: room(PER_CLIENT_DEFAULTS) }
+/// A hardware estimate with a reserve for Windows and base services. Live usage belongs in the
+/// resource queue and the benchmark, since a busy moment or the file cache can zero every preset.
+pub fn spec_rooms(ram_mb: f64, threads: u32) -> PresetRooms {
+    if !ram_mb.is_finite() || ram_mb <= 0.0 || threads == 0 {
+        return PresetRooms::default();
+    }
+    let cores = f64::from(threads);
+    let os_mb = (ram_mb * 0.18).clamp(2048.0, 4096.0);
+    let os_cores = (cores * 0.12).max(0.35);
+    let room = |(mb, per_cores)| fit(ram_mb, os_mb, mb, 0).min(fit(cores, os_cores, per_cores, 0));
+    PresetRooms {
+        ultra_alts: room(PER_CLIENT_ULTRA_ALTS), max_alts: room(PER_CLIENT_MAX_ALTS),
+        balanced: room(PER_CLIENT_BALANCED), defaults: room(PER_CLIENT_DEFAULTS),
+    }
+}
+
+pub fn under_pressure(system: crate::model::SystemUsage) -> bool {
+    system.mem_total_mb > 0.0 && system.mem_used_mb >= (TIGHT_BELOW * system.mem_total_mb - PER_CLIENT_ULTRA_ALTS.0).max(0.0)
+        || system.cpu_pct.is_some_and(|cpu| cpu >= TIGHT_BELOW * 100.0)
 }
 
 /// Whether `vram_mb` of dedicated video memory means an integrated GPU (pure).
@@ -635,9 +651,8 @@ mod tests {
 
     #[test]
     fn specs_fit_fewer_clients_as_presets_get_heavier() {
-        // 16 GB, 12 threads, 3 GB and 0.5 cores used by the rest.
-        let r = spec_rooms(16_384.0, 3_072.0, 12, 0.5);
-        // RAM: (0.85 * 16384 - 3072) / 600 = 18; CPU: (10.2 - 0.5) / 0.1, about 97.
+        let r = spec_rooms(16_384.0, 12);
+        assert!(r.ultra_alts >= r.max_alts && r.ultra_alts > 0);
         assert_eq!(r.max_alts, 18);
         // RAM: 12 / CPU: 32.
         assert_eq!(r.balanced, 12);
@@ -647,10 +662,13 @@ mod tests {
     }
 
     #[test]
-    fn specs_of_a_full_pc_fit_none() {
-        assert_eq!(spec_rooms(8_192.0, 8_000.0, 4, 0.0), PresetRooms::default());
-        assert_eq!(spec_rooms(16_384.0, 0.0, 4, 4.0), PresetRooms::default(), "the CPU is full");
-        assert_eq!(spec_rooms(0.0, 0.0, 0, 0.0), PresetRooms::default(), "nothing read");
+    fn high_live_load_is_flagged_without_zeroing_the_hardware_estimate() {
+        let system = crate::model::SystemUsage { cpu_pct: Some(99.0), mem_used_mb: 7_800.0, mem_total_mb: 8_192.0 };
+        assert!(under_pressure(system));
+        assert!(under_pressure(crate::model::SystemUsage { cpu_pct: Some(20.0), mem_used_mb: 6_700.0, ..system }));
+        assert!(spec_rooms(system.mem_total_mb, 4).ultra_alts > 0);
+        assert_eq!(spec_rooms(0.0, 0), PresetRooms::default());
+        assert_eq!(spec_rooms(1_024.0, 2), PresetRooms::default(), "less RAM than the OS reserve");
     }
 
     #[test]

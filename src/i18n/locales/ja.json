@@ -1674,7 +1674,7 @@
   "performance.specs.recommended": "おすすめ",
   "performance.specs.notAll": "{m} 件のアカウントのうち約 {n} 件まで",
   "performance.specs.gpu": "{gpu}、ビデオメモリ {gb} GB",
-  "performance.specs.hint": "このPCのスペックからの概算です。ゲームによって変わります。実際の数値は「このPC向け」の「計測」で確認できます。",
+  "performance.specs.hint": "Hardware estimates include a reserve for Windows. Games and current load affect how many clients fit.",
   "performance.bench.why.previewOff": "ホームのプレビューをオフにすると、ライブ映像に使う GPU 時間をクライアントに残せます。",
   "browse.tab.roblox": "Roblox",
   "browse.tab.limiteds": "限定アイテム",
@@ -1942,5 +1942,12 @@
   "troubleshooter.resolved": "Resolved",
   "troubleshooter.repairFailed": "Failed",
   "troubleshooter.next": "Next action: {action}",
-  "troubleshooter.waitToRetry": "Wait {seconds} seconds before trying again."
+  "troubleshooter.waitToRetry": "Wait {seconds} seconds before trying again.",
+  "performance.preset.ultraAlts": "Ultra Alts",
+  "performance.tagUltraAlts": "Lowest resource use",
+  "performance.ultraFps": "Targets 5 FPS where supported",
+  "performance.ultraScope": "Uses Roblox’s graphics settings and Windows background limits. Existing account profiles and manual launch caps still apply.",
+  "performance.specs.limited": "Below the minimum estimate",
+  "performance.specs.busy": "This PC is busy right now. Current launch headroom may be lower.",
+  "performance.bench.noHeadroom": "No additional headroom at the measured load"
 }

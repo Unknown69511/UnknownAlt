@@ -58,6 +58,7 @@ const WRITER_PROOF_MS: i64 = 150_000;
 
 pub struct Tracker {
     paused: AtomicBool,
+    launched: tokio::sync::Notify,
     inner: Mutex<Vec<Entry>>,
     /// Accounts being launched (`claim`); locked before `inner`.
     claimed: Mutex<Vec<i64>>,
@@ -451,6 +452,7 @@ impl Tracker {
     pub fn new() -> Tracker {
         Tracker {
             paused: AtomicBool::new(false),
+            launched: tokio::sync::Notify::new(),
             inner: Mutex::new(Vec::new()),
             claimed: Mutex::new(Vec::new()),
             crashes: Mutex::new(Vec::new()),
@@ -517,6 +519,7 @@ impl Tracker {
         let mut e = Entry::new(inst.clone(), info.browser_tracker_id, info.pid_start, !info.via_bootstrapper);
         e.window_seen = window_seen;
         entries.push(e);
+        self.launched.notify_one();
         inst
     }
 
@@ -1247,10 +1250,22 @@ impl Tracker {
         // Not on this thread: changing a window waits for its client.
         std::thread::spawn(super::window::recover);
         tauri::async_runtime::spawn(async move {
-            let mut tick: u64 = 0;
+            let started = std::time::Instant::now();
+            let mut previous = 0;
+            let mut clean_at = 30;
             loop {
-                tokio::time::sleep(Duration::from_secs(1)).await;
-                tick += 1;
+                let tracker = &app.state::<crate::App>().tracker;
+                if tracker.any_running() {
+                    tokio::time::sleep(Duration::from_secs(1)).await;
+                } else {
+                    let _ = tokio::time::timeout(Duration::from_secs(5), tracker.launched.notified()).await;
+                }
+                let seconds = started.elapsed().as_secs();
+                let sample_at = seconds / 10 > previous / 10;
+                let persist_playtime = seconds / 60 > previous / 60;
+                let clean_logs = seconds >= clean_at;
+                if clean_logs { clean_at = seconds + 3600; }
+                previous = seconds;
                 let handle = app.clone();
                 let (moved, rejoins, throttle_moved) = tauri::async_runtime::spawn_blocking(move || {
                     let s = handle.state::<crate::App>();
@@ -1309,7 +1324,7 @@ impl Tracker {
                         // Only this client's: the layout below places the others too, at Settings' size.
                         let mine = crate::performance::overlay(&v, own.as_ref());
                         // Full quality: it mustn't be tiny, minimized or muted.
-                        let full_quality = inst.as_ref().is_some_and(|i| super::limits::played(&s).contains(&i.account_id));
+                        let full_quality = inst.as_ref().is_some_and(|i| priority == Some(i.account_id) || super::limits::played(&s).contains(&i.account_id));
                         let size = (mine.micro_width, mine.micro_height);
                         // In the window layout: this client's slot, and every other one's again when a Fit
                         // grid changed size. The accounts the user plays keep their window, as with tiny and minimize.
@@ -1362,7 +1377,7 @@ impl Tracker {
                         });
                     }
                     // Restarts wait (not reset) while a launch, batch or rejoin runs; the throttle doesn't.
-                    if tick.is_multiple_of(10) && !clients.is_empty() {
+                    if sample_at && !clients.is_empty() {
                         let mb = |pid, t0| super::metrics::read(pid, t0).map(|r| r.private >> 20);
                         // An account's own profile can set its limit.
                         let profiles = s.db.account_profiles().unwrap_or_default();
@@ -1391,7 +1406,7 @@ impl Tracker {
                     }
                     // Roblox's own logs: 30 s after start, then hourly.
                     if v.clean_logs
-                        && tick % 3600 == 30
+                        && clean_logs
                         && let Some(dir) = logwatch::logs_dir()
                     {
                         let done = logwatch::clean(&dir, &s.tracker.live_logs());
@@ -1403,7 +1418,7 @@ impl Tracker {
                         }
                     }
                     let now = crate::commands::now_ms();
-                    let played = s.tracker.take_playtime(now, tick.is_multiple_of(60));
+                    let played = s.tracker.take_playtime(now, persist_playtime);
                     if !played.is_empty()
                         && let Err(e) = s.db.add_playtime(&played, now)
                     {
@@ -1452,7 +1467,7 @@ impl Tracker {
                             });
                         }
                     }
-                    s.tracker.persist(&s.db, tick.is_multiple_of(10));
+                    s.tracker.persist(&s.db, sample_at);
                     (moved, s.tracker.take_rejoins(), throttle_moved)
                 })
                 .await

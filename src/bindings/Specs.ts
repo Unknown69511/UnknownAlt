@@ -12,4 +12,4 @@ cpu: string, threads: number, ramMb: number,
 /**
  * The graphics card with the most video memory, and that memory; None: none found.
  */
-gpu: string | null, vramMb: number, integrated: boolean, rooms: PresetRooms, };
+gpu: string | null, vramMb: number, integrated: boolean, pressure: boolean, rooms: PresetRooms, };

@@ -2600,12 +2600,12 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> 
 }
 
 /// One client's preview as raw bytes, a newer picture asked at most `max_w` (16..=1280) pixels wide,
-/// none for 0 (previews Off, between stills): a 24-byte header (`window::Preview::to_bytes`), then
+/// none for 0 (previews Off): a 24-byte header (`window::Preview::to_bytes`), then
 /// the picture's RGBA unless `known` is its number already. Answers at once with the newest picture there is.
 #[tauri::command]
 pub async fn instance_thumbnail(s: State<'_, App>, id: String, max_w: u32, known: u32) -> Result<tauri::ipc::Response> {
     let pid = client_pid(&s, &id)?;
-    let max_w = (max_w > 0).then(|| max_w.clamp(16, 1280));
+    let max_w = (max_w > 0 && crate::main_shown()).then(|| max_w.clamp(16, 960));
     let preview = blocking(move || crate::instances::window::preview(pid, max_w)).await?;
     Ok(tauri::ipc::Response::new(preview.to_bytes(known)))
 }
@@ -2621,7 +2621,8 @@ pub fn instance_thumbs(app: AppHandle, s: State<'_, App>, places: Vec<crate::ins
         let pid = client_pid(&s, id).ok().flatten()?;
         crate::instances::process::main_window(pid).filter(|&(_, minimized)| !minimized).map(|(h, _)| h)
     };
-    crate::instances::thumbs::place(dest, w.scale_factor()?, &places, window_of);
+    let places = if crate::main_shown() { places.as_slice() } else { &[] };
+    crate::instances::thumbs::place(dest, w.scale_factor()?, places, window_of);
     Ok(())
 }
 
@@ -3891,7 +3892,7 @@ fn benchmark(s: &App, target: Option<u32>) -> Result<crate::performance::Benchma
 }
 
 /// This PC's processor, memory and graphics card, and about how many clients each preset fits, by
-/// specs alone (nothing is launched). Running clients are left out of what the rest of the PC uses.
+/// specs alone (nothing is launched). Current load is reported separately.
 #[tauri::command]
 pub async fn performance_specs(app: AppHandle) -> Result<crate::performance::Specs> {
     blocking(move || {
@@ -3899,10 +3900,7 @@ pub async fn performance_specs(app: AppHandle) -> Result<crate::performance::Spe
         let s = app.state::<App>();
         let cpu = crate::launcher::client::reg_string(HKEY_LOCAL_MACHINE, r"HARDWARE\DESCRIPTION\System\CentralProcessor\0", Some("ProcessorNameString")).unwrap_or_default();
         let threads = cores();
-        let all = s.metrics.sample(&s.tracker.clients());
         let system = s.metrics.system().ok_or_else(|| AppError::Internal("memory status unreadable".into()))?;
-        let other_mb = (system.mem_used_mb - all.iter().map(|m| m.memory_mb).sum::<f64>()).max(0.0);
-        let other_cores = system.cpu_pct.map_or(0.0, |c| (c - all.iter().filter_map(|m| m.cpu_pct).sum::<f64>()).max(0.0)) * f64::from(threads) / 100.0;
         let (gpu, vram_mb) = crate::instances::gpu::adapter().map_or((None, 0.0), |(name, mb)| (Some(name), mb));
         Ok(crate::performance::Specs {
             cpu: cpu.trim().to_owned(),
@@ -3911,7 +3909,8 @@ pub async fn performance_specs(app: AppHandle) -> Result<crate::performance::Spe
             integrated: gpu.is_some() && crate::performance::integrated(vram_mb),
             gpu,
             vram_mb,
-            rooms: crate::performance::spec_rooms(system.mem_total_mb, other_mb, threads, other_cores),
+            pressure: crate::performance::under_pressure(system),
+            rooms: crate::performance::spec_rooms(system.mem_total_mb, threads),
         })
     })
     .await?

@@ -104,13 +104,30 @@ export function useRunAccounts() {
 }
 export const useFavourites = () => useQuery({ queryKey: qk.favourites, queryFn: api.favouritesList, select: bySortOrder });
 
-/** Refreshed by instances://changed, and every 5 s in case an event was missed. */
+/** Refreshed by instances://changed, with a quiet foreground fallback. */
 export const useInstances = () => useQuery({ queryKey: qk.instances, queryFn: api.instancesList, refetchInterval: 30_000 });
 /** Refreshed by instances://changed (an ending client may add one). */
 export const useCrashes = () => useQuery({ queryKey: qk.crashes, queryFn: api.crashesList });
 /** Polled every 2 s while a caller is mounted and the window is visible. */
 export const useMetrics = () =>
   useQuery({ queryKey: qk.metrics, queryFn: api.instancesMetrics, staleTime: 0, refetchInterval: 2000, refetchIntervalInBackground: false });
+/** Cards subscribe to their shared sample without starting a polling timer of their own. */
+const samplesById = new WeakMap<Awaited<ReturnType<typeof api.instancesMetrics>>, Map<string, Awaited<ReturnType<typeof api.instancesMetrics>>[number]>>();
+export function useClientMetrics(id: string) {
+  const select = useCallback((sample: Awaited<ReturnType<typeof api.instancesMetrics>>) => {
+    let indexed = samplesById.get(sample);
+    if (!indexed) {
+      indexed = new Map(sample.map((client) => [client.instanceId, client]));
+      samplesById.set(sample, indexed);
+    }
+    return indexed.get(id);
+  }, [id]);
+  return useQuery({ queryKey: qk.metrics, queryFn: api.instancesMetrics, enabled: false, select });
+}
+
+const memTotal = (sample: Awaited<ReturnType<typeof api.systemUsage>>) => sample?.memTotalMb;
+export const useSystemRam = () => useQuery({ queryKey: qk.system, queryFn: api.systemUsage, enabled: false, select: memTotal });
+
 /** How busy the whole PC is; polled like the metrics. */
 export const useSystemUsage = (enabled: boolean) =>
   useQuery({ queryKey: qk.system, queryFn: api.systemUsage, enabled, staleTime: 0, refetchInterval: 2000, refetchIntervalInBackground: false });
