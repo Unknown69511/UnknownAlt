@@ -625,6 +625,8 @@
   "launch.batch.label": "Toplu başlatma",
   "launch.batch.dismiss": "Toplu başlatmayı kapat",
   "launch.batch.cancelling": "İptal ediliyor…",
+  "launch.batch.cancelAll": "Tümünü iptal et",
+  "launch.batch.cancelAccount": "{name} için başlatmayı iptal et",
   "launch.batch.inGame": "oyunda",
   "launch.batch.inGameDone": "oyunda / tamamlandı",
   "launch.batch.failed_one": "{count} başarısız",

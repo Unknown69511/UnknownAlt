@@ -700,6 +700,9 @@ pub(crate) fn set_main_shown(app: &AppHandle, shown: bool) {
         }
         webview::memory_target(&wv, !shown);
     }
+    if !shown {
+        crate::instances::capture::wake();
+    }
     browse::window_shown(app, shown);
 }
 
@@ -964,6 +967,7 @@ fn main() {
             commands::system_usage,
             commands::instance_stop_relaunch,
             commands::instances_retry_relaunch,
+            commands::client_previews_enabled,
             commands::instance_thumbnail,
             commands::instance_thumbs,
             commands::instance_show,

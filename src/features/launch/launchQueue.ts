@@ -58,7 +58,7 @@ export type Where = LaunchTarget | { draft: Draft; setDraft: Dispatch<SetStateAc
 // ---- State: one launch at a time, and the launch started here (local) on show ----
 
 type Row = { accountId: number; userId: number; stage: BulkStage; at: number | null; instanceId: string | null };
-type Local = { id: string; rows: Row[]; target: LaunchTarget | null; running: boolean; stopped: string | null; cancel: boolean };
+type Local = { id: string; rows: Row[]; target: LaunchTarget | null; running: boolean; stopped: string | null };
 type State = { step: string | null; fps: number; local: Local | null; cancelling: string | null; arriving: boolean };
 
 let state: State = { step: null, fps: 0, local: null, cancelling: null, arriving: false };
@@ -84,6 +84,15 @@ const stopRest = (id: string, from: number, stopped: string | null) =>
 const clearLocal = (id: string) => state.local?.id === id && set({ local: null });
 const bulk = () => queryClient.getQueryData<BulkProgress | null>(qk.bulk);
 
+function localCancelled(id: string, index: number) {
+  return state.local?.id === id && state.local.rows[index]?.stage.kind === "cancelled";
+}
+
+/** Local jobs can be removed until their request is sent. Batch jobs have a native start gate. */
+function localPending(r: Row) {
+  return r.stage.kind === "queued" || (r.stage.kind === "ticket" && r.at === null);
+}
+
 /** `moveFrom`: the account's playing client, closed first (`api.instanceMove`). */
 type Job = { account: AccountSummary; where: Where; fpsCap?: number | null; moveFrom?: string };
 
@@ -102,16 +111,17 @@ async function runLocal(jobs: Job[]) {
   set({
     step: t("launch.step.ticket"),
     cancelling: null,
-    local: { id, target: only, running: true, stopped: null, cancel: false, rows: jobs.map(({ account: a }) => ({ accountId: a.id, userId: a.userId, stage: { kind: "queued" }, at: null, instanceId: null })) },
+    local: { id, target: only, running: true, stopped: null, rows: jobs.map(({ account: a }) => ({ accountId: a.id, userId: a.userId, stage: { kind: "queued" }, at: null, instanceId: null })) },
   });
   try {
     for (const [n, { account: a, where, fpsCap, moveFrom }] of jobs.entries()) {
       if (!current()) return;
+      if (state.local?.rows[n]?.stage.kind === "cancelled") continue;
       const running = bulk();
       const busy = !!running && !running.done;
       const list = queryClient.getQueryData<AccountSummary[]>(qk.accounts);
       const gone = !!list && !list.some((x) => x.id === a.id && x.userId === a.userId);
-      if (state.local?.id !== id || state.local.cancel || busy || gone) {
+      if (state.local?.id !== id || busy || gone) {
         if (busy) toast(t("launch.batchRunning"), "error");
         stopRest(id, n, busy ? t("launch.batchRunning") : null);
         return;
@@ -123,6 +133,7 @@ async function runLocal(jobs: Job[]) {
       try {
         const target = "draft" in where ? await resolveTarget(where.draft, where.setDraft, (name) => step(t("launch.step.lookup", { name }))) : where;
         if (!current()) return;
+        if (localCancelled(id, n)) continue;
         asked = true;
         if (jobs.length === 1) patchLocal(id, () => ({ target }));
         step(t("launch.step.ticket"));
@@ -135,6 +146,7 @@ async function runLocal(jobs: Job[]) {
         setRow(id, n, { stage: { kind: "starting" } });
       } catch (e) {
         if (!current()) return;
+        if (localCancelled(id, n)) continue;
         launchFailed(e);
         const { kind } = asError(e);
         // The backend refusing: mostly Kill all, or an auto-rejoin or another launch under way. They
@@ -152,7 +164,7 @@ async function runLocal(jobs: Job[]) {
     }
   } finally {
     if (current()) {
-      patchLocal(id, () => ({ running: false, cancel: false }));
+      patchLocal(id, () => ({ running: false }));
       step(null);
     }
   }
@@ -227,6 +239,7 @@ export type LaunchRow = {
   instanceId: string | null;
   /** The server it is in, once in game. */
   job: string | null;
+  pending: boolean;
 };
 export type LaunchActivity = {
   /** A batch's id, or "local:n"; a new launch has a new one. */
@@ -240,6 +253,7 @@ export type LaunchActivity = {
   rows: LaunchRow[];
   /** In game, or done (an account allowed to disconnect that did). */
   ok: number;
+  total: number;
   failed: number;
   /** No more launches start; rows still follow their clients. */
   done: boolean;
@@ -252,7 +266,7 @@ export type LaunchActivity = {
   /** The row under way, for "Alt 02 · joining server". */
   current: LaunchRow | null;
   cancelling: boolean;
-  cancel: () => void;
+  cancel: (accountId?: number) => void;
   dismiss: () => void;
 };
 
@@ -317,7 +331,8 @@ export function useLaunchActivity(): LaunchActivity | null {
         // Only ended clients leave the tracker; while the batch runs the backend already says so,
         // and a progress event may arrive before the instance list catches up.
         const stage = inst ? stageOf(inst, own(item)?.allowDisconnect ?? false) : started && batch.done && instances && item.instanceId ? closed : item.stage;
-        return { accountId: item.accountId, userId: item.userId, account: own(item), stage, instanceId: item.instanceId, job: inst?.jobId ?? null };
+        const pending = !batch.done && !item.instanceId && (stage.kind === "queued" || stage.kind === "ticket");
+        return { accountId: item.accountId, userId: item.userId, account: own(item), stage, instanceId: item.instanceId, job: inst?.jobId ?? null, pending };
       })
     : (local?.rows ?? []).map((r) => {
         const inst = r.instanceId
@@ -326,7 +341,7 @@ export function useLaunchActivity(): LaunchActivity | null {
             ? instances?.filter((i) => i.accountId === r.accountId && i.startedAt >= r.at! - 1000).sort((x, y) => x.startedAt - y.startedAt)[0]
             : undefined;
         const stage = inst ? stageOf(inst, own(r)?.allowDisconnect ?? false) : r.instanceId && instances ? closed : r.stage;
-        return { accountId: r.accountId, userId: r.userId, account: own(r), stage, instanceId: inst?.id ?? r.instanceId, job: inst?.jobId ?? null };
+        return { accountId: r.accountId, userId: r.userId, account: own(r), stage, instanceId: inst?.id ?? r.instanceId, job: inst?.jobId ?? null, pending: !!local?.running && localPending(r) };
       });
 
   // A local row keeps the client it found, so it shows that one ending (or cleared) rather than waiting.
@@ -366,24 +381,27 @@ export function useLaunchActivity(): LaunchActivity | null {
     summary,
     rows,
     ok: rows.filter((r) => isIn(r.stage)).length,
+    total: rows.filter((r) => r.stage.kind !== "cancelled").length,
     failed: rows.filter((r) => r.stage.kind === "failed").length,
     done: batch ? batch.done : !local!.running,
     stopped: batch ? batch.stopped : local!.stopped,
     note: batch ? batch.note : null,
     rest: rows.filter((r) => (r.stage.kind === "cancelled" || (r.stage.kind === "failed" && !r.instanceId)) && r.account?.status === "valid").map((r) => r.accountId),
     current: rows.find((r) => UNDER_WAY.has(r.stage.kind)) ?? rows.find((r) => r.stage.kind === "queued") ?? null,
-    cancelling: batch ? cancelling === batch.batchId : local!.cancel,
-    cancel: () => {
+    cancelling: !!batch && cancelling === batch.batchId,
+    cancel: (accountId) => {
       if (!batch) {
-        if (local) patchLocal(local.id, () => ({ cancel: true }));
-        void api.managementCancelPending().catch(toastError);
+        if (local) patchLocal(local.id, (activity) => ({
+          rows: activity.rows.map((row) => localPending(row) && (accountId === undefined || accountId === row.accountId)
+            ? { ...row, stage: { kind: "cancelled" } }
+            : row),
+        }));
         return;
       }
       const id = batch.batchId;
-      set({ cancelling: id });
-      api.bulkCancel(id).catch((e) => {
-        if (state.cancelling === id) set({ cancelling: null });
-        toastError(e);
+      if (accountId === undefined) set({ cancelling: id });
+      void api.bulkCancel(id, accountId).catch(toastError).finally(() => {
+        if (accountId === undefined && state.cancelling === id) set({ cancelling: null });
       });
     },
     dismiss: () => {

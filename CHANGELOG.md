@@ -1,3 +1,34 @@
+# UnknownALT 1.2.20
+
+- Set Discord Rich Presence to Competing by default with “Managing ALTS,” “On an Adventure,” and updated website and community buttons.
+
+# UnknownALT 1.2.19
+
+- Use the uploaded mascot for Discord Rich Presence under the registered UnknownALT name.
+
+# UnknownALT 1.2.18
+
+- Use UnknownALT's registered Discord application and artwork for Rich Presence.
+- Correct old Rich Presence labels, artwork links and buttons when restoring settings, while
+  keeping custom layouts and Roblox game icons.
+
+# UnknownALT 1.2.17
+
+- Match the launch progress button to the navigation controls throughout its animation.
+- Cancel individual pending accounts from the batch panel or Play. Cancel All leaves
+  started clients running and immediately excludes cancelled accounts from the total.
+
+# UnknownALT 1.2.16
+
+- Speed up sequential client launches by overlapping the configured delay with join monitoring and
+  sharing short-lived Roblox version checks. Stop authentication when Roblox requests verification
+  or returns a rate limit.
+- Read only appended client log data while waiting for Roblox to load graphics settings. A client
+  that previously joined no longer gets a stuck-launch warning after it disconnects.
+- Stop rendering client previews in the tray and skip the startup snapshot when previews are off.
+  Release unused preview buffers and GPU monitoring resources when clients close.
+- Lower memory usage for hidden Browse pages and pause Browse when the app is minimized.
+
 # UnknownALT 1.2.15
 
 - Added Ultra Alts with a 5 FPS target where supported, lowest graphics,

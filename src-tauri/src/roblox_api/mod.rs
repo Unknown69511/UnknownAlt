@@ -228,10 +228,25 @@ impl Client {
     }
 
     /// `GET auth.roblox.com/v1/client-assertion/` → the whole JSON answer (`{clientAssertion}`),
-    /// sent as the body of the ticket request. Callers ignore failures, as the website does.
+    /// sent as the body of the ticket request if available.
     pub async fn client_assertion(&self, account_id: i64, cookie: &Secret) -> Result<Value> {
         let url = endpoints::CLIENT_ASSERTION;
         self.get(url, url, account_id, Some(cookie)).await
+    }
+
+    /// Get a fresh ticket. A verification or rate-limit reply must not start another request.
+    /// A plain 401 on the optional assertion alone can still permit the ticket request.
+    pub async fn launch_ticket(&self, account_id: i64, cookie: impl Fn() -> Result<Secret>) -> Result<Secret> {
+        let assertion = match self.client_assertion(account_id, &cookie()?).await {
+            Ok(assertion) => Some(assertion),
+            Err(e @ (AppError::Challenge | AppError::RateLimited(_) | AppError::BoundSessionRequired)) => return Err(e),
+            Err(e) => {
+                log::debug!("client assertion for account {account_id} unavailable: {e}");
+                None
+            }
+        };
+        // A response can rotate the cookie. Read the latest value before requesting the ticket.
+        self.authentication_ticket(account_id, &cookie()?, assertion.as_ref()).await
     }
 
     /// `POST auth.roblox.com/v1/authentication-ticket/` (JSON body = the assertion, or `{}`),

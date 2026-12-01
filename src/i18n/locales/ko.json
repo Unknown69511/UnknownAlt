@@ -594,6 +594,8 @@
   "launch.batch.label": "일괄 실행",
   "launch.batch.dismiss": "일괄 실행 닫기",
   "launch.batch.cancelling": "취소 중…",
+  "launch.batch.cancelAll": "모두 취소",
+  "launch.batch.cancelAccount": "{name} 실행 취소",
   "launch.batch.inGame": "게임 중",
   "launch.batch.inGameDone": "게임 중 / 완료",
   "launch.batch.failed_other": "{count}개 실패",

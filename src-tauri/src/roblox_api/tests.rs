@@ -684,16 +684,29 @@ async fn ticket_without_assertion_sends_empty_object() {
     let (c, _) = client(&base);
     let cookie = Secret::new("OLD");
 
-    // A failed assertion is ignored, as the website does.
-    let assertion = c.client_assertion(3, &cookie).await.ok();
-    assert!(assertion.is_none());
-    assert_eq!(c.authentication_ticket(3, &cookie, None).await.unwrap().expose(), "T2");
+    // A plain 401 at the assertion does not establish that Roblox rejects the ticket.
+    assert_eq!(c.launch_ticket(3, || Ok(Secret::new("OLD"))).await.unwrap().expose(), "T2");
     reqs.recv().unwrap();
     assert_eq!(body_of(&reqs.recv().unwrap()), serde_json::json!({}));
 
     // A 2xx without the header is no ticket.
     let r = c.authentication_ticket(3, &cookie, None).await;
     assert!(matches!(r, Err(AppError::Roblox(m)) if m == "no ticket"));
+}
+
+#[tokio::test]
+async fn launcher_does_not_ask_for_a_ticket_after_verification_or_rate_limit() {
+    for (response, kind) in [
+        (reply("403 Forbidden", &["rblx-challenge-id: abc", "rblx-challenge-type: captcha"], "{}"), "challenge"),
+        (reply("429 Too Many Requests", &["retry-after: 600"], "{}"), "rateLimited"),
+    ] {
+        let (base, requests) = serve(vec![response]);
+        let (client, _) = client(&base);
+        let error = client.launch_ticket(3, || Ok(Secret::new("OLD"))).await.unwrap_err();
+        assert_eq!(error.kind(), kind);
+        assert_eq!(first_line(&requests.recv().unwrap()), "GET /v1/client-assertion/ HTTP/1.1");
+        assert!(requests.try_recv().is_err());
+    }
 }
 
 #[tokio::test]

@@ -246,8 +246,8 @@ function RpcLooksRow() {
 }
 
 const RPC_DEFAULT: DiscordRpc = {
-  showGame: true, showCount: true, showElapsed: true, showButtons: true, customDetails: "", customState: "",
-  activity: "playing", statusText: "app", image: "logo", imageUrl: "", imageText: "", idleDetails: "", idleState: "", onlyInGame: false,
+  showGame: true, showCount: true, showElapsed: true, showButtons: true, customDetails: "Managing ALTS", customState: "On an Adventure",
+  activity: "competing", statusText: "app", image: "logo", imageUrl: "", imageText: "", idleDetails: "", idleState: "", onlyInGame: false,
   button1Label: "", button1Url: "", button2Label: "", button2Url: "",
 };
 

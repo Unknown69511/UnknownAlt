@@ -20,7 +20,7 @@ showCount: boolean,
  */
 showElapsed: boolean, 
 /**
- * Show the "Get UnknownALT" and "Join Discord" buttons.
+ * Show the Rich Presence buttons.
  */
 showButtons: boolean, 
 /**

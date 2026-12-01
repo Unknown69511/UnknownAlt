@@ -4,7 +4,7 @@
 pub mod afk;
 pub(crate) mod audio;
 mod autopsy;
-mod capture;
+pub(crate) mod capture;
 pub mod gpu;
 pub mod limits;
 pub mod logwatch;

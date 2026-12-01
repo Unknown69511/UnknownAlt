@@ -89,14 +89,28 @@ impl Sampler {
         Some(usage)
     }
 
+    /// Drop samples and the Windows GPU query when the last managed client closes,
+    /// including when the dashboard has already stopped asking for metrics.
+    pub fn release_clients(&self) {
+        let mut cache = self.cache.lock().unwrap_or_else(|e| e.into_inner());
+        self.clear_clients(&mut cache);
+    }
+
+    fn clear_clients(&self, cache: &mut Option<(Instant, Vec<ClientMetrics>)>) {
+        if cache.take().is_some() {
+            *self.last.lock().unwrap_or_else(|e| e.into_inner()) = HashMap::new();
+            *self.gpu.lock().unwrap_or_else(|e| e.into_inner()) = None;
+            *self.gpu_read.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        }
+    }
+
     /// Metrics of the running clients (id, pid, start time, limits as `Tracker::clients`);
     /// a client whose process can't be read is left out.
     pub fn sample(&self, clients: &[(String, u32, u64, Limits)]) -> Vec<ClientMetrics> {
         // Home and Monitor poll every 2 s: with no client, no PC-wide GPU counter read for nothing.
         let mut cache = self.cache.lock().unwrap_or_else(|e| e.into_inner());
         if clients.is_empty() {
-            *cache = None;
-            self.last.lock().unwrap_or_else(|e| e.into_inner()).clear();
+            self.clear_clients(&mut cache);
             return Vec::new();
         }
         if let Some((until, m)) = cache.as_ref()
@@ -297,6 +311,11 @@ mod tests {
         let second = s.sample(&clients);
         assert!(second[0].cpu_pct.is_some_and(|c| (0.0..=100.0).contains(&c)), "{second:?}");
         assert!(second[0].memory_mb > 0.0);
+        s.release_clients();
+        assert!(s.last.lock().unwrap().is_empty());
+        assert!(s.cache.lock().unwrap().is_none());
+        assert!(s.gpu.lock().unwrap().is_none());
+        assert!(s.gpu_read.lock().unwrap().is_none());
         child.kill().unwrap();
         child.wait().unwrap();
         *s.cache.lock().unwrap() = None;

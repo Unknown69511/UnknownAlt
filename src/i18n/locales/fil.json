@@ -625,6 +625,8 @@
   "launch.batch.label": "Batch",
   "launch.batch.dismiss": "Isara ang batch",
   "launch.batch.cancelling": "Kinakansela…",
+  "launch.batch.cancelAll": "Kanselahin lahat",
+  "launch.batch.cancelAccount": "Kanselahin ang paglunsad para kay {name}",
   "launch.batch.inGame": "nasa laro",
   "launch.batch.inGameDone": "nasa laro / tapos",
   "launch.batch.failed_one": "{count} pumalya",

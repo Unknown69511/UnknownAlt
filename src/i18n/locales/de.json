@@ -625,6 +625,8 @@
   "launch.batch.label": "Batch",
   "launch.batch.dismiss": "Batch ausblenden",
   "launch.batch.cancelling": "Breche ab…",
+  "launch.batch.cancelAll": "Alle abbrechen",
+  "launch.batch.cancelAccount": "Start für {name} abbrechen",
   "launch.batch.inGame": "im Spiel",
   "launch.batch.inGameDone": "im Spiel / fertig",
   "launch.batch.failed_one": "{count} fehlgeschlagen",

@@ -8,6 +8,6 @@ import type { RpcStatusText } from "./RpcStatusText";
  */
 export type RpcPreview = { shown: boolean, activity: RpcActivity, statusText: RpcStatusText, details: string, state: string | null,
 /**
- * "roalt" for the logo, else the picture's link; None for no picture.
+ * "unknownalt" for the logo, else the picture's HTTPS link.
  */
 image: string | null, imageText: string, elapsed: boolean, buttons: Array<string>, };

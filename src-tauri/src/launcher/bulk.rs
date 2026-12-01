@@ -23,7 +23,8 @@
 //! 2. Per account: stage `Ticket`, then `commands::launch_tracked`, then `Starting` with its instance id; later stages
 //!    mirror that instance (`stage_of`; a disconnect is `Done` for an account that allows it).
 //! 3. Between launches: wait until the previous client is through signing in and joining (its
-//!    instance left `starting` and `joining`, at most 30 s), then `delay_ms` ± 1 s (`jittered`).
+//!    instance left `starting` and `joining`, at most 30 s). The normal launch delay runs at
+//!    the same time. Refusals still get their full backoff.
 //!    After the last launch, keep mirroring until every started client is in game or ended (at
 //!    most 120 s), then `done = true`.
 //!    Roblox refusing an account with a 403 (its ticket, or its client's sign-in: that client is
@@ -64,7 +65,7 @@ use crate::model::{
 };
 use crate::vault::Secret;
 
-const EVENT: &str = "bulk://progress";
+pub(crate) const EVENT: &str = "bulk://progress";
 const MIN_DELAY: u32 = 2_000;
 const MAX_DELAY: u32 = 60_000;
 fn cancelled() -> String {
@@ -89,6 +90,7 @@ const REFUSAL_LASTS: Duration = Duration::from_secs(10 * 60);
 /// The running or last batch.
 pub struct Bulk {
     inner: Mutex<Option<Batch>>,
+    changed: tokio::sync::Notify,
     /// Auto-rejoins closing or launching (set and checked under `inner`'s lock, so a batch and
     /// a rejoin never overlap).
     rejoining: AtomicUsize,
@@ -128,13 +130,50 @@ struct Batch {
 }
 
 impl Bulk {
-    pub fn account_cancelled(&self, account_id: i64) -> bool {
-        self.batch().as_ref().is_some_and(|b| !b.progress.done && b.cancel.load(Ordering::SeqCst)
-            && b.progress.items.iter().any(|i| i.account_id == account_id))
+    pub fn account_cancelled(&self, batch_id: &str, account_id: i64) -> bool {
+        self.batch().as_ref().is_none_or(|b| {
+            b.progress.batch_id != batch_id || b.progress.done || b.cancel.load(Ordering::SeqCst)
+                || b.progress.items.iter().any(|i| i.account_id == account_id && i.stage == BulkStage::Cancelled)
+        })
+    }
+
+    pub async fn wait_cancelled(&self, batch_id: &str, account_id: i64) {
+        loop {
+            let changed = self.changed.notified();
+            if self.account_cancelled(batch_id, account_id) {
+                return;
+            }
+            changed.await;
+        }
+    }
+
+    /// Cancel and process start share this lock. Once Windows starts a client, its row
+    /// is no longer pending, even before the tracker publishes its instance ID.
+    pub fn start_account<T>(&self, batch_id: &str, account_id: i64, start: impl FnOnce() -> Result<T>) -> Result<T> {
+        let mut batch = self.batch();
+        let row = batch.as_mut()
+            .filter(|b| b.progress.batch_id == batch_id && !b.progress.done && !b.cancel.load(Ordering::SeqCst))
+            .and_then(|b| b.progress.items.iter_mut().find(|i| i.account_id == account_id && pending(i)))
+            .ok_or(AppError::Cancelled)?;
+        let started = start()?;
+        row.stage = BulkStage::Starting;
+        Ok(started)
+    }
+
+    /// Stop one pending account, or all pending accounts in this batch.
+    pub fn cancel_pending(&self, batch_id: &str, account_id: Option<i64>, publish: impl FnOnce(&BulkProgress)) -> Result<()> {
+        let mut batch = self.batch();
+        let b = batch.as_mut().filter(|b| b.progress.batch_id == batch_id).ok_or(AppError::NotFound)?;
+        if !b.progress.done && cancel_items(&mut b.progress, account_id) {
+            publish(&b.progress);
+            self.changed.notify_waiters();
+        }
+        Ok(())
     }
     pub fn new() -> Bulk {
         Bulk {
             inner: Mutex::new(None),
+            changed: tokio::sync::Notify::new(),
             rejoining: AtomicUsize::new(0),
             launches: AtomicUsize::new(0),
             last_launch: Mutex::new(None),
@@ -192,6 +231,7 @@ impl Bulk {
         self.kills.fetch_add(1, Ordering::SeqCst);
         if let Some(b) = self.batch().as_ref() {
             b.cancel.store(true, Ordering::SeqCst);
+            self.changed.notify_waiters();
         }
     }
 
@@ -252,6 +292,7 @@ impl Bulk {
         match self.batch().as_ref() {
             Some(b) if b.progress.batch_id == batch_id => {
                 b.cancel.store(true, Ordering::SeqCst);
+                self.changed.notify_waiters();
                 Ok(())
             }
             _ => Err(AppError::NotFound),
@@ -346,7 +387,9 @@ pub fn start(app: AppHandle, mut req: BulkRequest) -> Result<String> {
     if s.db.settings().is_ok_and(|v| v.window_layout != crate::model::WindowLayout::Off) {
         s.tracker.reserve_slots(&laid_out, true);
     }
-    let _ = app.emit(EVENT, &progress);
+    if let Some(batch) = s.bulk.batch().as_ref() {
+        let _ = app.emit(EVENT, &batch.progress);
+    }
     log::info!("bulk batch {}: {} account(s)", progress.batch_id, accounts.len());
     let run = Run { app: app.clone(), batch_id: progress.batch_id.clone(), cancel, accounts };
     tauri::async_runtime::spawn(run.run(req));
@@ -472,16 +515,29 @@ impl Run {
             }
         }
         let mut pace = Pace::default();
+        let mut last_started = None::<Instant>;
         for (i, a) in self.accounts.iter().enumerate() {
+            let s = self.app.state::<App>();
+            let skipped = || s.bulk.account_cancelled(&self.batch_id, a.id);
+            if self.cancel.load(Ordering::SeqCst) {
+                return Some(cancelled());
+            }
+            if skipped() {
+                continue;
+            }
+            let watched = last_started.map_or(Duration::ZERO, |at| at.elapsed());
+            let delay = jittered(pace.delay(req.delay_ms)).saturating_sub(watched);
             if i > 0
-                && let Some(why) = self.wait(jittered(pace.delay(req.delay_ms)), || false).await
+                && let Some(why) = self.wait(delay, skipped).await
             {
                 return Some(why);
             }
             if self.cancel.load(Ordering::SeqCst) {
                 return Some(cancelled());
             }
-            let s = self.app.state::<App>();
+            if skipped() {
+                continue;
+            }
             if i > 0 && !s.multi.is_active() {
                 return Some(tr!("Multi-instance was turned off. Turn it on."));
             }
@@ -510,9 +566,17 @@ impl Run {
                 None => target_for(&req.target, server.as_ref()),
             };
             loop {
+                if self.cancel.load(Ordering::SeqCst) {
+                    return Some(cancelled());
+                }
+                if skipped() {
+                    break;
+                }
                 self.set_stage(i, BulkStage::Ticket);
-                let refused = match crate::commands::launch_tracked(&self.app, &s, a.id, target.clone(), Some(req.delay_ms), req.fps_cap, true).await {
+                last_started = None;
+                let refused = match crate::commands::launch_tracked(&self.app, &s, a.id, target.clone(), Some((&self.batch_id, req.delay_ms)), req.fps_cap, true).await {
                     Ok((info, inst)) => {
+                        let started = Instant::now();
                         self.update(|p| {
                             p.items[i].instance_id = Some(inst.id.clone());
                             p.items[i].stage = BulkStage::Starting;
@@ -553,9 +617,11 @@ impl Run {
                                     )),
                                 }
                             }
+                            last_started = Some(started);
                             false
                         }
                     }
+                    Err(_) if skipped() => break,
                     Err(e) => {
                         log::warn!("bulk batch {}: account {} failed: {e}", self.batch_id, a.id);
                         if !e.is_forbidden() {
@@ -587,7 +653,7 @@ impl Run {
                 }
                 self.set_stage(i, BulkStage::Queued);
                 self.note(with_vpn_hint(tr!("Roblox refused {name} (error 403). Trying it once more, with more time between launches.", name = a.name)));
-                if let Some(why) = self.wait(jittered(pace.delay(req.delay_ms)), || false).await {
+                if let Some(why) = self.wait(jittered(pace.delay(req.delay_ms)), skipped).await {
                     return Some(why);
                 }
             }
@@ -752,7 +818,9 @@ impl Run {
     /// client signed in as another account.
     async fn wait(&self, max: Duration, done: impl Fn() -> bool) -> Option<String> {
         let end = Instant::now() + max;
+        let s = self.app.state::<App>();
         loop {
+            let changed = s.bulk.changed.notified();
             if let Some(why) = self.mirror() {
                 return Some(why);
             }
@@ -763,7 +831,10 @@ impl Run {
             if done() || left.is_zero() {
                 return None;
             }
-            tokio::time::sleep(left.min(TICK)).await;
+            tokio::select! {
+                _ = tokio::time::sleep(left.min(TICK)) => {}
+                _ = changed => {}
+            }
         }
     }
 
@@ -796,7 +867,11 @@ impl Run {
     }
 
     fn set_stage(&self, i: usize, stage: BulkStage) {
-        self.update(|p| p.items[i].stage = stage);
+        self.update(|p| {
+            if p.items[i].stage != BulkStage::Cancelled {
+                p.items[i].stage = stage;
+            }
+        });
     }
 
     /// Keeps the first note.
@@ -810,15 +885,13 @@ impl Run {
     /// Changes this batch's progress and emits it when anything changed.
     fn update(&self, f: impl FnOnce(&mut BulkProgress)) {
         let s = self.app.state::<App>();
-        let changed = {
-            let mut batch = s.bulk.batch();
-            let Some(b) = batch.as_mut().filter(|b| b.progress.batch_id == self.batch_id) else { return };
-            let before = b.progress.clone();
-            f(&mut b.progress);
-            (b.progress != before).then(|| b.progress.clone())
-        };
-        if let Some(p) = changed {
-            let _ = self.app.emit(EVENT, p);
+        let mut batch = s.bulk.batch();
+        let Some(b) = batch.as_mut().filter(|b| b.progress.batch_id == self.batch_id) else { return };
+        let before = b.progress.clone();
+        f(&mut b.progress);
+        if b.progress != before {
+            // Publish in mutation order, including cancellation from the UI.
+            let _ = self.app.emit(EVENT, &b.progress);
         }
     }
 }
@@ -1007,16 +1080,24 @@ fn target_for(given: &LaunchTarget, server: Option<&(i64, String)>) -> LaunchTar
     }
 }
 
-/// Ends the batch early: what hasn't launched is `Cancelled`, `stopped` says why (and, when
-/// something was cancelled for a reason, what to do next).
-fn halt(p: &mut BulkProgress, why: String) {
-    let mut cancelled = false;
+fn pending(item: &BulkItem) -> bool {
+    item.instance_id.is_none() && matches!(item.stage, BulkStage::Queued | BulkStage::Ticket)
+}
+
+fn cancel_items(p: &mut BulkProgress, account_id: Option<i64>) -> bool {
+    let mut changed = false;
     for item in &mut p.items {
-        if matches!(item.stage, BulkStage::Queued | BulkStage::Ticket) {
+        if pending(item) && account_id.is_none_or(|id| item.account_id == id) {
             item.stage = BulkStage::Cancelled;
-            cancelled = true;
+            changed = true;
         }
     }
+    changed
+}
+
+/// Ends the batch early: what hasn't launched is `Cancelled` and `stopped` says why.
+fn halt(p: &mut BulkProgress, why: String) {
+    let cancelled = cancel_items(p, None);
     p.stopped = Some(match why.strip_suffix('.') {
         Some(s) if cancelled && why != self::cancelled() => tr!("{why}, then launch the accounts that were cancelled.", why = s),
         _ => why,
@@ -1261,6 +1342,56 @@ mod tests {
         let mut p = new_progress("b".into(), &req, &[a]);
         p.items[0] = it;
         assert!(settled(&p));
+    }
+
+    #[tokio::test]
+    async fn cancelling_one_pending_account_wakes_it_and_blocks_process_start() {
+        let ids = vec![1, 2, 3];
+        let req = BulkRequest { account_ids: ids.clone(), target: LaunchTarget::Place { place_id: 1, launch_data: None }, delay_ms: 6_000, same_server: SameServer::Off, fps_cap: None };
+        let progress = new_progress("active".into(), &req, &accounts(&ids));
+        let bulk = Bulk::new();
+        *bulk.batch() = Some(Batch { progress, cancel: Arc::new(AtomicBool::new(false)) });
+
+        let mut waiting = Box::pin(bulk.wait_cancelled("active", 2));
+        assert!(tokio::time::timeout(Duration::from_millis(15), &mut waiting).await.is_err());
+        assert!(matches!(bulk.cancel_pending("old-batch", Some(2), |_| panic!("stale batch")), Err(AppError::NotFound)));
+        bulk.cancel_pending("active", Some(2), |p| {
+            assert_eq!(p.items[0].stage, BulkStage::Queued);
+            assert_eq!(p.items[1].stage, BulkStage::Cancelled);
+            assert_eq!(p.items[2].stage, BulkStage::Queued);
+        }).unwrap();
+        tokio::time::timeout(Duration::from_secs(1), waiting).await.unwrap();
+        assert!(matches!(bulk.start_account::<()>("active", 2, || panic!("cancelled account started")), Err(AppError::Cancelled)));
+        assert_eq!(bulk.start_account("active", 1, || Ok(1)).unwrap(), 1);
+        assert_eq!(bulk.start_account("active", 3, || Ok(3)).unwrap(), 3);
+    }
+
+    #[test]
+    fn cancel_all_preserves_five_joined_accounts_and_cannot_cancel_a_committed_start() {
+        let ids = (1..=7).collect::<Vec<_>>();
+        let req = BulkRequest { account_ids: ids.clone(), target: LaunchTarget::Place { place_id: 1, launch_data: None }, delay_ms: 6_000, same_server: SameServer::Off, fps_cap: None };
+        let mut progress = new_progress("active".into(), &req, &accounts(&ids));
+        for item in progress.items.iter_mut().take(5) {
+            item.stage = BulkStage::InGame;
+            item.instance_id = Some(item.account_id.to_string());
+        }
+        progress.items[5].stage = BulkStage::Ticket;
+        let bulk = Bulk::new();
+        *bulk.batch() = Some(Batch { progress, cancel: Arc::new(AtomicBool::new(false)) });
+
+        bulk.cancel_pending("active", None, |p| {
+            assert_eq!(p.items.iter().filter(|i| i.stage != BulkStage::Cancelled).count(), 5);
+            assert!(p.items.iter().take(5).all(|i| i.stage == BulkStage::InGame && i.instance_id.is_some()));
+            assert!(p.items.iter().skip(5).all(|i| i.stage == BulkStage::Cancelled));
+        }).unwrap();
+        assert!(matches!(bulk.start_account::<()>("active", 6, || panic!("cancelled ticket started")), Err(AppError::Cancelled)));
+        bulk.cancel_pending("active", None, |_| panic!("cancelling twice emits no change")).unwrap();
+
+        // A start can beat cancellation before its tracking ID has been assigned.
+        bulk.batch().as_mut().unwrap().progress.items[6].stage = BulkStage::Ticket;
+        bulk.start_account("active", 7, || Ok(())).unwrap();
+        bulk.cancel_pending("active", Some(7), |_| panic!("already started")).unwrap();
+        assert_eq!(bulk.current().unwrap().items[6].stage, BulkStage::Starting);
     }
 
     #[test]

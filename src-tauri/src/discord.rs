@@ -685,7 +685,7 @@ pub fn batch_done(app: &AppHandle, p: &BulkProgress) {
     notify(
         app,
         Event::BatchDone {
-            total: p.items.len(),
+            total: count(|s| *s != BulkStage::Cancelled),
             in_game: count(|s| *s == BulkStage::InGame),
             done: count(|s| *s == BulkStage::Done),
             failed: count(|s| matches!(s, BulkStage::Failed { .. })),

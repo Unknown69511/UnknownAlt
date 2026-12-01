@@ -1304,6 +1304,9 @@ impl Tracker {
                     s.multi.release_if(|| !s.tracker.any_running());
                     // Also gives a client re-adopted under a new pid its limits again.
                     let clients = s.tracker.clients();
+                    if clients.is_empty() {
+                        s.metrics.release_clients();
+                    }
                     super::resize::set_clients(clients.iter().map(|c| c.1).collect());
                     let was_held: Vec<String> = if v.mem_throttle.mb > 0 { s.tracker.list().into_iter().filter(|i| i.throttled).map(|i| i.id).collect() } else { Vec::new() };
                     let priority = crate::farm::settings(&s.db).ok().and_then(|settings| settings.priority_account);
@@ -1339,6 +1342,7 @@ impl Tracker {
                         let visible = matches!(process::main_window(pid), Some((_, false)));
                         let tiny = id.filter(|id| !in_layout && visible && mine.tiny_on_launch && !full_quality && s.tracker.set_micro(id, Some(size)));
                         let minimize = mine.minimize_on_launch && !full_quality;
+                        let preview = own.as_ref().and_then(|profile| profile.preview_fps) != Some(0);
                         // The accounts the user plays keep their sound, as they keep their window.
                         let mute = mine.mute_on_launch && !full_quality;
                         log::info!("client {pid}: in a game; placing {} window(s), making it tiny: {}, minimizing it: {minimize}, muting it: {mute}", places.len(), tiny.is_some());
@@ -1353,7 +1357,7 @@ impl Tracker {
                                 log::debug!("instance {id}: not made tiny at launch: {e}");
                             }
                             if minimize {
-                                super::window::hide_on_launch(pid);
+                                super::window::hide_on_launch(pid, preview);
                             }
                             // Last: it may wait seconds for the client's audio. Always set, unmuted when
                             // the setting is off or the client is full quality: Windows can carry one
@@ -1949,7 +1953,8 @@ fn settle(e: &mut Entry, now: i64) -> Option<CrashKind> {
         e.facts.teleporting = false;
         e.teleport_at = None;
     }
-    e.inst.launch_stalled = e.alive && !e.closing && !e.facts.in_game
+    e.inst.launch_stalled = e.alive && !e.closing && e.in_game_at.is_none()
+        && !e.facts.disconnected && !e.facts.auth_failed && !e.facts.challenged
         && now.saturating_sub(e.inst.started_at) >= REBIND_MS;
     let written = !e.closing && e.writer_at.is_some_and(|w| now - w < WRITER_PROOF_MS);
     let ended = !e.alive && !may_appear(e, now) && !written;
@@ -2063,6 +2068,11 @@ mod tests {
         settle(e, start + REBIND_MS + 1000);
         assert!(!e.inst.launch_stalled);
         assert_eq!(e.inst.state, InGame);
+        e.facts.in_game = false;
+        e.facts.disconnected = true;
+        settle(e, start + REBIND_MS * 2);
+        assert_eq!(e.inst.state, Disconnected);
+        assert!(!e.inst.launch_stalled, "a disconnect after joining cannot become a stale launch");
     }
 
     #[test]

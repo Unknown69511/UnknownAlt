@@ -594,6 +594,8 @@
   "launch.batch.label": "Hàng loạt",
   "launch.batch.dismiss": "Bỏ qua lượt hàng loạt",
   "launch.batch.cancelling": "Đang hủy…",
+  "launch.batch.cancelAll": "Hủy tất cả",
+  "launch.batch.cancelAccount": "Hủy khởi chạy cho {name}",
   "launch.batch.inGame": "trong game",
   "launch.batch.inGameDone": "trong game / xong",
   "launch.batch.failed_other": "{count} thất bại",

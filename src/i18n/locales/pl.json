@@ -656,6 +656,8 @@
   "launch.batch.label": "Partia",
   "launch.batch.dismiss": "Odrzuć partię",
   "launch.batch.cancelling": "Anulowanie…",
+  "launch.batch.cancelAll": "Anuluj wszystkie",
+  "launch.batch.cancelAccount": "Anuluj uruchamianie konta {name}",
   "launch.batch.inGame": "w grze",
   "launch.batch.inGameDone": "w grze / gotowe",
   "launch.batch.failed_one": "{count} nieudane",

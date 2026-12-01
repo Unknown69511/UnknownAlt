@@ -269,6 +269,7 @@ export const api = {
   /** Takes control of one running client (UnknownAlt leaves it alone, its window comes to the front) or gives it back. */
   instanceTakeControl: (id: string, on: boolean) => invoke<void>("instance_take_control", { id, on }),
   /** The client's preview at most maxW wide: always a 24-byte header, then RGBA unless its picture number is `known` or it has no picture (`window::Preview::to_bytes`). */
+  clientPreviewsEnabled: (enabled: boolean) => invoke<void>("client_previews_enabled", { enabled }),
   instanceThumbnail: (id: string, maxW: number, known: number) => invoke<ArrayBuffer>("instance_thumbnail", { id, maxW, known }),
   /** Where live pictures would get Windows' yellow frame: Windows draws each client in `places` over its card, the rest go. */
   instanceThumbs: (places: ThumbPlace[]) => invoke<void>("instance_thumbs", { places }),
@@ -329,7 +330,7 @@ export const api = {
 
   /** Starts a batch in the background; progress comes as bulk://progress. Returns its id. */
   bulkLaunch: (request: BulkRequest) => invoke<string>("bulk_launch", { request }),
-  bulkCancel: (batchId: string) => invoke<void>("bulk_cancel", { batchId }),
+  bulkCancel: (batchId: string, accountId?: number) => invoke<void>("bulk_cancel", { batchId, accountId }),
   bulkCurrent: () => invoke<BulkProgress | null>("bulk_current"),
   serversList: (placeId: number, order: ServerOrder, excludeFull: boolean, limit: 10 | 25 | 50 | 100, cursor?: string, accountId?: number) =>
     invoke<ServerPage>("servers_list", { placeId, order, excludeFull, limit, cursor, accountId }),

@@ -51,7 +51,7 @@ export function LaunchFlight() {
     <AnimatePresence onExitComplete={() => flight?.gone && setFlight(null)}>
       {f && !f.gone && (
         <div key={f.key} className="launch-flight" style={{ left: f.rect.left, top: f.rect.top, width: f.rect.width, height: f.rect.height }}>
-          <motion.span layoutId={LAYOUT_IDS.launchLive} className="launch-pill" style={{ borderRadius: 999 }} exit={{ opacity: 0, transition: TWEEN.exit }}>
+          <motion.span layoutId={LAYOUT_IDS.launchLive} className="launch-pill" style={{ borderRadius: "var(--r-pill)" }} exit={{ opacity: 0, transition: TWEEN.exit }}>
             <motion.span layout="position" className="launch-face">
               <Icon name="refresh" size={14} className="spin" />
               <span className="truncate">{f.text}</span>

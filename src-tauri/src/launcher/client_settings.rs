@@ -15,7 +15,7 @@
 //! are kept in the database (`KEPT`), so this holds across restarts. Only these three settings
 //! are touched; a file another process is still writing (no `</roblox>` yet) is left alone.
 
-use std::io::{ErrorKind, Read};
+use std::io::{ErrorKind, Read, Seek, SeekFrom};
 use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
@@ -386,11 +386,37 @@ fn shows_read(log: &[u8]) -> bool {
     READ_MARKS.iter().any(|m| log.windows(m.len()).any(|w| w == *m))
 }
 
-/// Whether the log at `path` shows its client has read the file (its first 4 MB; the mark comes
-/// seconds in).
-fn has_read(path: &Path) -> bool {
-    let mut head = Vec::new();
-    std::fs::File::open(path).and_then(|f| f.take(4 << 20).read_to_end(&mut head)).is_ok() && shows_read(&head)
+/// Scan newly appended bytes. Keep enough overlap for a marker split across reads.
+fn read_marks(path: &Path, offset: &mut u64) -> std::io::Result<bool> {
+    let file = std::fs::File::open(path)?;
+    let length = file.metadata()?.len();
+    if length < *offset {
+        *offset = 0;
+    }
+    if length == *offset {
+        return Ok(false);
+    }
+    let overlap = READ_MARKS.iter().map(|mark| mark.len() - 1).max().unwrap_or(0);
+    let mut from = offset.saturating_sub(overlap as u64);
+    let mut file = file;
+    file.seek(SeekFrom::Start(from))?;
+    let mut input = file.take(4 << 20);
+    let mut buffer = [0; 32 << 10];
+    let mut prefix = 0;
+    loop {
+        let read = input.read(&mut buffer[prefix..])?;
+        if read == 0 {
+            return Ok(false);
+        }
+        let filled = prefix + read;
+        from += read as u64;
+        *offset = from;
+        if shows_read(&buffer[..filled]) {
+            return Ok(true);
+        }
+        prefix = overlap.min(filled);
+        buffer.copy_within(filled - prefix..filled, 0);
+    }
 }
 
 /// Waits until the client launched with `browser_tracker_id` at `since` has read the settings
@@ -410,18 +436,28 @@ pub async fn wait_until_read(browser_tracker_id: i64, since: SystemTime, client:
     // installer took over then.
     let mut log: Option<(PathBuf, Instant)> = None;
     let mut gone: Option<(Instant, bool)> = None;
+    let mut next_lookup = start;
+    let mut overall_deadline = start + LOG_TIMEOUT + MARK_TIMEOUT;
+    let mut offset = 0;
     loop {
-        let d = dir.clone();
-        let (found, read) = tokio::task::spawn_blocking(move || {
-            let l = logwatch::find_log(&d, browser_tracker_id, since);
-            let read = l.as_deref().is_some_and(has_read);
-            (l, read)
+        let dir = dir.clone();
+        let known = log.as_ref().map(|(path, _)| path.clone());
+        let search = Instant::now() >= next_lookup;
+        if search {
+            next_lookup = Instant::now() + Duration::from_secs(1);
+        }
+        let (found, read, next_offset) = tokio::task::spawn_blocking(move || {
+            let found = if search { logwatch::find_log(&dir, browser_tracker_id, since) } else { None };
+            let mut offset = if found.as_ref().is_none_or(|path| Some(path) == known.as_ref()) { offset } else { 0 };
+            let read = found.as_ref().or(known.as_ref()).is_some_and(|path| read_marks(path, &mut offset).unwrap_or(false));
+            (found, read, offset)
         })
         .await
         .unwrap_or_else(|e| {
             log::warn!("Roblox settings: looking for the client's log failed: {e}");
-            (None, false)
+            (None, false, offset)
         });
+        offset = next_offset;
         if read {
             return tokio::time::sleep(AFTER_READ).await;
         }
@@ -440,12 +476,17 @@ pub async fn wait_until_read(browser_tracker_id: i64, since: SystemTime, client:
             });
             let lived = since.elapsed().map_or(0, |d| d.as_secs());
             log::warn!("Roblox settings: the client (pid {pid}, started {t}) ended about {lived} s after its launch, before it read them (Roblox's installer running: {installer}, client log found: {})", log.is_some());
-            gone = Some((Instant::now(), installer));
+            let at = Instant::now();
+            if installer {
+                // A client bound after a verified update still needs time to read the file.
+                overall_deadline = overall_deadline.max(at + UPDATE_TIMEOUT + MARK_TIMEOUT);
+            }
+            gone = Some((at, installer));
         }
         let deadline = match (gone, &log) {
             (Some((at, true)), _) => at + UPDATE_TIMEOUT,
-            (Some((at, false)), _) => at + RELAUNCH_GRACE,
-            (None, Some((_, at))) => *at + MARK_TIMEOUT,
+            (Some((at, false)), _) => (at + RELAUNCH_GRACE).min(overall_deadline),
+            (None, Some((_, at))) => (*at + MARK_TIMEOUT).min(overall_deadline),
             (None, None) => start + LOG_TIMEOUT,
         };
         if Instant::now() >= deadline {
@@ -772,6 +813,23 @@ mod tests {
         let none = TestFile::new("missing-alone", None);
         apply_at(&db, none.0.clone(), 0, false).expect("held until read").put_back();
         assert!(!none.0.exists(), "leaving Roblox alone creates nothing");
+    }
+
+    #[test]
+    fn marker_scan_resumes_after_appends_and_truncation() {
+        use std::io::Write;
+        let f = TestFile::new("read-marker", Some(&"x".repeat(4 << 20)));
+        let mut offset = 0;
+        assert!(!read_marks(&f.0, &mut offset).unwrap());
+        assert_eq!(offset, 4 << 20);
+        let mut writer = std::fs::OpenOptions::new().append(true).open(&f.0).unwrap();
+        writer.write_all(b"SceneManager: resizing").unwrap();
+        assert!(!read_marks(&f.0, &mut offset).unwrap());
+        writer.write_all(b" main targets").unwrap();
+        assert!(read_marks(&f.0, &mut offset).unwrap());
+        drop(writer);
+        f.put("x [FLog::Network] Replicator created");
+        assert!(read_marks(&f.0, &mut offset).unwrap());
     }
 
     #[test]

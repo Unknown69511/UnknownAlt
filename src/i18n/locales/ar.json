@@ -749,6 +749,8 @@
   "launch.batch.label": "دفعة",
   "launch.batch.dismiss": "تجاهل الدفعة",
   "launch.batch.cancelling": "جارٍ الإلغاء…",
+  "launch.batch.cancelAll": "إلغاء الكل",
+  "launch.batch.cancelAccount": "إلغاء تشغيل {name}",
   "launch.batch.inGame": "في لعبة",
   "launch.batch.inGameDone": "في لعبة / انتهى",
   "launch.batch.failed_zero": "لا فشل",

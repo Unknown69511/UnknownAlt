@@ -1200,13 +1200,18 @@ pub(crate) async fn launch_tracked(
     s: &App,
     account_id: i64,
     target: LaunchTarget,
-    delay_ms: Option<u32>,
+    batch: Option<(&str, u32)>,
     fps_cap: Option<u32>,
     hold: bool,
 ) -> Result<(LaunchInfo, Instance)> {
     let kills = s.bulk.kills();
     let killed = || AppError::Invalid(tr!("Launch cancelled by Stop all."));
     let admission_epoch = s.management.epoch();
+    let batch_id = batch.map(|(id, _)| id);
+    let cancelled = || batch_id.is_some_and(|id| s.bulk.account_cancelled(id, account_id));
+    if cancelled() {
+        return Err(AppError::Cancelled);
+    }
     // Claimed until the client is tracked, so a launch from another path (rejoin, tray,
     // batch) can't start the same account meanwhile.
     let Some(_claim) = s.tracker.claim(account_id) else {
@@ -1233,23 +1238,33 @@ pub(crate) async fn launch_tracked(
         crate::launcher::update::publish(app);
     }
     let v = s.db.settings()?;
-    let gap = s.bulk.launch_gap(delay_ms.unwrap_or(v.launch_delay_ms), Instant::now());
+    let gap = s.bulk.launch_gap(batch.map_or(v.launch_delay_ms, |(_, delay)| delay), Instant::now());
     let (wait, slot) = s.bulk.cooldown(gap);
     if !wait.is_zero() {
         log::debug!("launch of account {account_id} waits {wait:?} (launch gap {gap:?})");
     }
-    tokio::time::sleep(wait).await;
+    if let Some(id) = batch_id {
+        tokio::select! {
+            _ = tokio::time::sleep(wait) => {}
+            _ = s.bulk.wait_cancelled(id, account_id) => {
+                s.bulk.release(slot);
+                return Err(AppError::Cancelled);
+            }
+        }
+    } else {
+        tokio::time::sleep(wait).await;
+    }
     if s.bulk.kills() != kills {
         s.bulk.release(slot);
         return Err(killed());
     }
-    if let Err(e) = crate::management::wait(s, admission_epoch, || s.bulk.kills()!=kills || s.bulk.account_cancelled(account_id)).await {
+    if let Err(e) = crate::management::wait(s, admission_epoch, || s.bulk.kills() != kills || cancelled()).await {
         s.bulk.release(slot); return Err(e);
     }
     retake_multi(s, &v);
     // Holds the shared files until the client is tracked (the poll releases them when idle).
     let launching = s.multi.launching(v.multi_instance && v.protect_shared_login);
-    let info = match crate::launcher::launch(s, account_id, &target, fps_cap, admission_epoch, kills).await {
+    let info = match crate::launcher::launch(s, account_id, &target, fps_cap, admission_epoch, kills, batch_id).await {
         Ok(info) => info,
         Err(e) => {
             log::warn!("launch failed for account {account_id}: {e}");
@@ -1697,11 +1712,14 @@ pub fn bulk_launch(app: AppHandle, request: BulkRequest) -> Result<String> {
     crate::launcher::bulk::start(app, request)
 }
 
-/// Stops the running batch after its current step.
+/// Cancels a pending account, or all pending accounts, in the specified batch.
 #[tauri::command]
-pub fn bulk_cancel(s: State<'_, App>, batch_id: String) -> Result<()> {
-    s.management.cancel_pending();
-    s.bulk.cancel(&batch_id)
+pub fn bulk_cancel(app: AppHandle, s: State<'_, App>, batch_id: String, account_id: Option<i64>) -> Result<()> {
+    s.bulk.cancel_pending(&batch_id, account_id, |progress| {
+        let _ = app.emit(crate::launcher::bulk::EVENT, progress);
+    })?;
+    s.management.wake_waiters();
+    Ok(())
 }
 
 /// The running or last batch (None before the first), for a view that opens later.
@@ -2326,7 +2344,7 @@ pub async fn instance_move(
         return Err(AppError::Wait(why));
     }
     crate::launcher::launch_check(&s, inst.account_id, &target).await?;
-    crate::management::wait(&s,s.management.epoch(),||s.bulk.kills()!=kills || s.bulk.account_cancelled(inst.account_id)).await?;
+    crate::management::wait(&s,s.management.epoch(),|| s.bulk.kills() != kills).await?;
     s.tracker.end_relaunch(&id);
     if let Some(pid) = s.tracker.mark_closing(&id) {
         if let Err(e) = close_all(vec![pid], false, grace(&s)).await?.pop().unwrap_or(Ok(())) {
@@ -2597,6 +2615,12 @@ fn not_started() -> AppError {
 
 async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> Result<T> {
     tauri::async_runtime::spawn_blocking(f).await.map_err(|e| AppError::Internal(e.to_string()))
+}
+
+/// Per-PC preview preference, also needed for the optional snapshot before auto-minimize.
+#[tauri::command]
+pub fn client_previews_enabled(enabled: bool) {
+    crate::instances::capture::set_enabled(enabled);
 }
 
 /// One client's preview as raw bytes, a newer picture asked at most `max_w` (16..=1280) pixels wide,

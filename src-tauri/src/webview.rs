@@ -15,7 +15,7 @@ use tauri::{AppHandle, Manager, Webview, WebviewUrl, WebviewWindow, WebviewWindo
 use url::Url;
 use webview2_com::Microsoft::Web::WebView2::Win32::{
     COREWEBVIEW2_COOKIE_SAME_SITE_KIND_LAX, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL, ICoreWebView2,
-    ICoreWebView2_2, ICoreWebView2_19, ICoreWebView2CookieList, ICoreWebView2CookieManager, ICoreWebView2Settings4,
+    ICoreWebView2_2, ICoreWebView2_3, ICoreWebView2_19, ICoreWebView2CookieList, ICoreWebView2CookieManager, ICoreWebView2Settings4,
 };
 use windows::Win32::Foundation::{CloseHandle, WAIT_TIMEOUT};
 use windows::Win32::System::Threading::{OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject};
@@ -460,6 +460,28 @@ pub fn memory_target(wv: &Webview, low: bool) {
     if let Err(e) = r {
         log::debug!("WebView2 memory target not set: {e}");
     }
+}
+
+/// A hidden Browse page can sleep without signs of activity in Roblox. Resume it before
+/// reading its cookies during cleanup. WebView2 also resumes it automatically on show.
+pub fn suspend_browse(wv: &Webview, suspend: bool) {
+    use webview2_com::TrySuspendCompletedHandler;
+    let _ = wv.with_webview(move |pv| {
+        // SAFETY: the WebView2 interfaces are used only on their controller thread.
+        let result = unsafe {
+            pv.controller().CoreWebView2().and_then(|core| core.cast::<ICoreWebView2_3>()).and_then(|core| {
+                if suspend {
+                    let completed = TrySuspendCompletedHandler::create(Box::new(|_, _| Ok(())));
+                    core.TrySuspend(&completed)
+                } else {
+                    core.Resume()
+                }
+            })
+        };
+        if let Err(e) = result {
+            log::debug!("could not change Browse suspension: {e}");
+        }
+    });
 }
 
 /// Logs WebView2 renderer/GPU/browser process failures of `window` (a white screen otherwise

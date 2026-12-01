@@ -44,7 +44,7 @@ function LaunchCapsule({ onPick }: { onPick: (ids: number[]) => void }) {
   const a = useLaunchActivity();
   const [linger, setLinger] = useState(false);
   const told = useRef<string | null>(null);
-  const n = a?.rows.length ?? 0;
+  const n = a?.total ?? 0;
   const busy = a?.current;
 
   useEffect(() => {

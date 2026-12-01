@@ -625,6 +625,8 @@
   "launch.batch.label": "Batch",
   "launch.batch.dismiss": "Dismiss batch",
   "launch.batch.cancelling": "Cancelling…",
+  "launch.batch.cancelAll": "Cancel All",
+  "launch.batch.cancelAccount": "Cancel launch for {name}",
   "launch.batch.inGame": "in game",
   "launch.batch.inGameDone": "in game / done",
   "launch.batch.failed_one": "{count} failed",

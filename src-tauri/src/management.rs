@@ -154,6 +154,10 @@ impl Management {
     }
     pub fn cancel_pending(&self) {
         self.cancel.fetch_add(1, Ordering::SeqCst);
+        self.wake_waiters();
+    }
+
+    pub fn wake_waiters(&self) {
         self.changed.notify_waiters();
     }
 }
@@ -282,8 +286,9 @@ impl Drop for Waiting<'_> {
 }
 
 /// Every single/batch/tray/rejoin launch waits here before acquiring a ticket. `cancelled`
-/// additionally covers the owning batch/rejoin. Dropping this future releases its wait count.
-pub async fn wait(s: &App, epoch: u64, cancelled: impl Fn() -> bool) -> Result<()> {
+/// additionally covers the owning batch/rejoin. Returns whether admission was delayed.
+/// Dropping this future releases its wait count.
+pub async fn wait(s: &App, epoch: u64, cancelled: impl Fn() -> bool) -> Result<bool> {
     wait_control(
         &s.management,
         epoch,
@@ -300,7 +305,7 @@ async fn wait_control(
     locked: impl Fn() -> bool,
     sample: impl Fn() -> Option<SystemUsage>,
     cancelled: impl Fn() -> bool,
-) -> Result<()> {
+) -> Result<bool> {
     let mut admission = Admission::default();
     let mut waiting = None;
     loop {
@@ -317,7 +322,7 @@ async fn wait_control(
             None
         };
         let Some(reason) = admission.step(&config, reading) else {
-            return Ok(());
+            return Ok(waiting.is_some());
         };
         if waiting.is_none() {
             control.waiting.fetch_add(1, Ordering::SeqCst);

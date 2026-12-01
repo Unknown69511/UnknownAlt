@@ -271,18 +271,26 @@ static PANE_SHOWN: AtomicBool = AtomicBool::new(false);
 pub fn browse_bounds(app: AppHandle, rect: PaneRect, shown: bool) -> Result<()> {
     let Some(wv) = app.get_webview(LABEL) else { return Ok(()) };
     place(&wv, rect)?;
-    PANE_SHOWN.store(shown, Ordering::Relaxed);
-    if shown && crate::main_shown() { wv.show()? } else { wv.hide()? }
+    let previous = PANE_SHOWN.swap(shown, Ordering::Relaxed);
+    let visible = shown && crate::main_shown();
+    if visible { wv.show()? } else { wv.hide()? }
+    if previous != shown {
+        webview::memory_target(&wv, !visible);
+    }
     Ok(())
 }
 
 /// The main window went to the tray or minimized (`shown` false), or is back.
 pub fn window_shown(app: &AppHandle, shown: bool) {
     let Some(wv) = app.get_webview(LABEL) else { return };
-    if let Err(e) = if shown && PANE_SHOWN.load(Ordering::Relaxed) { wv.show() } else { wv.hide() } {
+    let visible = shown && PANE_SHOWN.load(Ordering::Relaxed);
+    if let Err(e) = if visible { wv.show() } else { wv.hide() } {
         log::debug!("Browse: could not follow the main window: {e}");
     }
-    webview::memory_target(&wv, !shown);
+    webview::memory_target(&wv, !visible);
+    if !shown {
+        webview::suspend_browse(&wv, true);
+    }
 }
 
 #[tauri::command]
@@ -674,6 +682,7 @@ fn end(app: &AppHandle, o: Open, keep: bool) {
     PANE_SHOWN.store(false, Ordering::Relaxed);
     if let Some(wv) = app.get_webview(LABEL) {
         let _ = wv.hide();
+        webview::suspend_browse(&wv, false);
         if keep {
             match wv.cookies().map(webview::pick_roblosecurity) {
                 Ok(Some(c)) => crate::commands::keep_session_cookie(app, o.account_id, o.user_id, c),

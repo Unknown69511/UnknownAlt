@@ -261,6 +261,15 @@
     background: var(--accent);
     color: var(--on-accent);
   }
+  .island-capsule[data-launch]:not([aria-expanded="true"]) {
+    background: transparent;
+  }
+  .island-capsule[data-launch]:not([aria-expanded="true"]):is(:hover, :focus-visible) {
+    background: var(--hover);
+  }
+  .island-capsule[data-launch]:not([aria-expanded="true"]) .ring-value {
+    stroke: var(--accent);
+  }
   .island-capsule .capsule-detail {
     /* Holds its Swap: the leaving words sit over the arriving ones. */
     position: relative;

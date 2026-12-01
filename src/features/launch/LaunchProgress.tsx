@@ -55,12 +55,11 @@ export function LaunchProgress({ onPick, variant = "full" }: { onPick: (ids: num
   }, [a?.id]);
   if (!a) return null;
 
-  const n = a.rows.length;
+  const n = a.total;
   const island = variant === "island";
   const fold = !island && a.done;
   const open = openId === a.id;
-  // Cancel stops what hasn't started: a batch, or the queued rest of launches from here (not one under way).
-  const stoppable = a.kind === "batch" || a.rows.some((r) => r.stage.kind === "queued");
+  const stoppable = a.rows.some((r) => r.pending);
   const words = [
     a.rows.some((r) => r.stage.kind === "done") ? t("launch.batch.inGameDone") : t("launch.batch.inGame"),
     a.failed ? t("launch.batch.failed", { count: a.failed }) : null,
@@ -69,7 +68,7 @@ export function LaunchProgress({ onPick, variant = "full" }: { onPick: (ids: num
     .filter(Boolean)
     .join(" · ");
   // How it went, as a shape too: all in, something failed, or neither (cancelled, still on its way).
-  const [tone, shape] = a.failed ? (["attention", "diamond"] as const) : a.ok === n ? (["ok", "dot"] as const) : (["neutral", "ring"] as const);
+  const [tone, shape] = a.failed ? (["attention", "diamond"] as const) : n > 0 && a.ok === n ? (["ok", "dot"] as const) : (["neutral", "ring"] as const);
   const rows = (
     <>
       <div aria-hidden="true" className="launch-row-grid pt-3 text-xs font-medium text-fg-3">
@@ -81,12 +80,13 @@ export function LaunchProgress({ onPick, variant = "full" }: { onPick: (ids: num
       <ol ref={list} className={`scroll ${island ? "max-h-[300px]" : "max-h-[40vh]"}`}>
         {a.rows.map((r) => {
           const s = r.stage;
+          const name = r.account ? accountName(r.account) : t("launch.accountN", { id: r.accountId });
           const note = s.kind === "failed" ? t("launch.batch.failedNote", { message: s.message }) : s.kind === "inGame" && r.job ? t("launch.batch.inGameJob", { job: r.job.slice(0, 8) }) : t(NOTE[s.kind]);
           return (
             <li key={r.accountId} className={`launch-row-grid items-center gap-y-1 py-2.5 border-b border-line last:border-b-0 ${s.kind === "cancelled" ? "opacity-55" : ""}`}>
               <span className="flex items-center gap-2.5 min-w-0">
                 {r.account && <Avatar account={r.account} size={20} />}
-                <span className="truncate font-medium">{r.account ? accountName(r.account) : t("launch.accountN", { id: r.accountId })}</span>
+                <span className="truncate font-medium">{name}</span>
               </span>
               <span aria-hidden="true" className="launch-pips">
                 {pips(r, a.done).map((p, i) => (
@@ -95,7 +95,15 @@ export function LaunchProgress({ onPick, variant = "full" }: { onPick: (ids: num
                   </span>
                 ))}
               </span>
-              <span className={`mono col-span-2 ps-[30px] text-xs ${s.kind === "failed" ? "text-attention" : s.kind === "inGame" ? "text-fg" : "text-fg-3"}`}>{note}</span>
+              <div className="col-span-2 flex items-center justify-between gap-2 ps-[30px]">
+                <span className={`mono text-xs ${s.kind === "failed" ? "text-attention" : s.kind === "inGame" ? "text-fg" : "text-fg-3"}`}>{note}</span>
+                {shown && r.pending && (
+                  <Button size="sm" variant="ghost" className="flex-none" aria-label={t("launch.batch.cancelAccount", { name })}
+                    disabled={a.cancelling} onClick={() => a.cancel(r.accountId)}>
+                    {t("common.cancel")}
+                  </Button>
+                )}
+              </div>
               {s.kind === "failed" && (r.account?.status === "challenged" || r.account?.status === "invalid") && (
                 <span className="col-span-2 ps-[30px]">
                   <Button size="sm" icon="signin" onClick={() => browseAs(r.accountId, "login")}>{t("accounts.detail.signInAgain")}</Button>
@@ -134,7 +142,7 @@ export function LaunchProgress({ onPick, variant = "full" }: { onPick: (ids: num
             ) : (
               stoppable && (
                 <Button size="sm" className="flex-none launch-cancel" busy={a.cancelling} aria-disabled={a.cancelling || undefined} onClick={() => !a.cancelling && a.cancel()}>
-                  {a.cancelling ? t("launch.batch.cancelling") : t("common.cancel")}
+                  {a.cancelling ? t("launch.batch.cancelling") : t("launch.batch.cancelAll")}
                 </Button>
               )
             )}

@@ -656,6 +656,8 @@
   "launch.batch.label": "Пакет",
   "launch.batch.dismiss": "Скрыть пакет",
   "launch.batch.cancelling": "Отмена…",
+  "launch.batch.cancelAll": "Отменить все",
+  "launch.batch.cancelAccount": "Отменить запуск для {name}",
   "launch.batch.inGame": "в игре",
   "launch.batch.inGameDone": "в игре / готово",
   "launch.batch.failed_one": "{count} с ошибкой",

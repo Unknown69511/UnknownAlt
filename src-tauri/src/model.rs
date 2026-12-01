@@ -393,8 +393,7 @@ pub struct Settings {
     /// Ask GitHub for a newer UnknownAlt at start and hourly (`self_update`); it is offered,
     /// never installed without a click.
     pub self_update: bool,
-    /// Discord rich presence through the upstream registered application (`rpc`); its external
-    /// application name is unchanged, with local UnknownALT details and the game/alt count.
+    /// Discord Rich Presence through UnknownALT's registered application (`rpc`).
     pub discord_presence: bool,
     /// What Discord rich presence shows (`rpc`): game name, alt count, elapsed timer, buttons,
     /// and optional custom lines.
@@ -589,7 +588,7 @@ pub struct DiscordRpc {
     pub show_count: bool,
     /// Show the elapsed timer.
     pub show_elapsed: bool,
-    /// Show the "Get UnknownALT" and "Join Discord" buttons.
+    /// Show the Rich Presence buttons.
     pub show_buttons: bool,
     /// Optional custom top line (`details`, up to 128 chars; supports `{game}` and `{count}`).
     pub custom_details: String,
@@ -665,7 +664,7 @@ pub struct RpcPreview {
     pub status_text: RpcStatusText,
     pub details: String,
     pub state: Option<String>,
-    /// "roalt" for the logo, else the picture's link; None for no picture.
+    /// "unknownalt" for the logo, else the picture's HTTPS link.
     pub image: Option<String>,
     pub image_text: String,
     pub elapsed: bool,
@@ -679,9 +678,9 @@ impl Default for DiscordRpc {
             show_count: true,
             show_elapsed: true,
             show_buttons: true,
-            custom_details: String::new(),
-            custom_state: String::new(),
-            activity: RpcActivity::Playing,
+            custom_details: "Managing ALTS".into(),
+            custom_state: "On an Adventure".into(),
+            activity: RpcActivity::Competing,
             status_text: RpcStatusText::App,
             image: RpcImage::Logo,
             image_url: String::new(),

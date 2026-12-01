@@ -625,6 +625,8 @@
   "launch.batch.label": "Omgång",
   "launch.batch.dismiss": "Stäng omgång",
   "launch.batch.cancelling": "Avbryter…",
+  "launch.batch.cancelAll": "Avbryt alla",
+  "launch.batch.cancelAccount": "Avbryt starten för {name}",
   "launch.batch.inGame": "i spel",
   "launch.batch.inGameDone": "i spel / klara",
   "launch.batch.failed_one": "{count} misslyckades",

@@ -594,6 +594,8 @@
   "launch.batch.label": "เปิดเป็นชุด",
   "launch.batch.dismiss": "ปิดรายการเปิดเป็นชุด",
   "launch.batch.cancelling": "กำลังยกเลิก…",
+  "launch.batch.cancelAll": "ยกเลิกทั้งหมด",
+  "launch.batch.cancelAccount": "ยกเลิกการเปิดเกมสำหรับ {name}",
   "launch.batch.inGame": "อยู่ในเกม",
   "launch.batch.inGameDone": "อยู่ในเกม / เสร็จ",
   "launch.batch.failed_other": "ล้มเหลว {count}",

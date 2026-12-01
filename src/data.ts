@@ -194,22 +194,32 @@ const mayMove = (b: Uint8Array) =>
 async function stillOf(blob: Blob) {
   try {
     const frame = await createImageBitmap(blob);
-    const canvas = new OffscreenCanvas(frame.width, frame.height);
-    canvas.getContext("2d")!.drawImage(frame, 0, 0);
-    frame.close();
-    return URL.createObjectURL(await canvas.convertToBlob({ type: "image/png" }));
+    let canvas: OffscreenCanvas;
+    try {
+      canvas = new OffscreenCanvas(frame.width, frame.height);
+      const context = canvas.getContext("2d");
+      if (!context) return null;
+      context.drawImage(frame, 0, 0);
+    } finally {
+      frame.close();
+    }
+    return await canvas.convertToBlob({ type: "image/png" });
   } catch {
     return null;
   }
 }
 const background = queryOptions({
   queryKey: qk.background,
-  queryFn: async () => {
+  queryFn: async ({ signal }) => {
     const bytes = await api.backgroundGet();
-    for (const u of [bgUrl, bgStill]) if (u) URL.revokeObjectURL(u);
+    signal.throwIfAborted();
     const blob = bytes.byteLength ? new Blob([bytes]) : null;
+    const still = blob && mayMove(new Uint8Array(bytes, 0, Math.min(12, bytes.byteLength))) ? await stillOf(blob) : null;
+    // A replaced background must not publish an old still or leave an unreferenced object URL.
+    signal.throwIfAborted();
+    for (const u of [bgUrl, bgStill]) if (u) URL.revokeObjectURL(u);
     bgUrl = blob && URL.createObjectURL(blob);
-    bgStill = blob && mayMove(new Uint8Array(bytes, 0, Math.min(12, bytes.byteLength))) ? await stillOf(blob) : null;
+    bgStill = still && URL.createObjectURL(still);
     return { url: bgUrl, still: bgStill };
   },
 });

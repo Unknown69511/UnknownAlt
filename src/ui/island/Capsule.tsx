@@ -54,6 +54,8 @@ export function Capsule({ show, label, layoutId, sheetLabel, sheet, children }: 
           <motion.button
             type="button"
             layoutId={layoutId}
+            layout={layoutId ? "position" : undefined}
+            data-launch={layoutId ? "" : undefined}
             // Measured only when it mounts (the fly-in), never as its text changes: a layout
             // animation would scale the button, squashing its text and ends at every step. Unique
             // per capsule: motion skips a handoff between two elements with the same dependency.

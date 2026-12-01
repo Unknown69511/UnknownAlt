@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { t } from "../../i18n";
+import { api } from "../../api";
 import { readStored, writeStored } from "../../ui/stored";
 
 /** Live preview frame rates, 0 for Off (window status only); the choice is remembered on
@@ -16,8 +17,13 @@ export function storedFps(): PreviewFps {
   return PREVIEW_FPS.find((f) => f === n) ?? 15;
 }
 
+export function syncPreviewPreference() {
+  void api.clientPreviewsEnabled(storedFps() > 0).catch(() => {});
+}
+
 export function setPreviewFps(f: PreviewFps) {
   writeStored(KEY, String(f));
+  syncPreviewPreference();
   window.dispatchEvent(new Event(CHANGED));
 }
 

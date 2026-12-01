@@ -45,6 +45,8 @@ fn bootstrapper() -> String {
 pub struct Updater {
     /// Roblox's live version, once checked.
     latest: Mutex<Option<String>>,
+    /// Coalesce the update hold, client selection, and background check for one launch.
+    last_lookup: tokio::sync::Mutex<Option<Instant>>,
     /// What `roblox://client` last said.
     sent: Mutex<Option<RobloxClient>>,
     installing: AtomicBool,
@@ -238,18 +240,25 @@ fn unix_now() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
 
-/// Production's live version, asked now, else the last one known; None when never known.
-async fn production_version(s: &App) -> Option<String> {
-    match s.api.client_version().await {
-        Ok(v) => {
-            s.update.set_latest(v.clone());
-            Some(v)
+impl Updater {
+    /// Share Roblox's version response among launch and status checks. Explicit
+    /// installs still query Roblox when they select an installer.
+    async fn lookup(&self, fetch: impl std::future::Future<Output = Result<String>>) -> Option<String> {
+        let mut last = self.last_lookup.lock().await;
+        if last.is_none_or(|at| at.elapsed() >= Duration::from_secs(10)) {
+            match fetch.await {
+                Ok(version) => self.set_latest(version),
+                Err(e) => log::info!("Roblox version check failed, using the last one known: {e}"),
+            }
+            *last = Some(Instant::now());
         }
-        Err(e) => {
-            log::info!("launch: Roblox version check failed, using the last one known: {e}");
-            lock(&s.update.latest).clone()
-        }
+        lock(&self.latest).clone()
     }
+}
+
+/// Production's live version, else the last one known; None when never known.
+async fn production_version(s: &App) -> Option<String> {
+    s.update.lookup(s.api.client_version()).await
 }
 
 /// The client a launch starts, and whether its URI asks for production (`uri::player_uri`).
@@ -335,10 +344,7 @@ pub fn spawn(app: AppHandle) {
 
 async fn check(app: &AppHandle) {
     let s = app.state::<App>();
-    match s.api.client_version().await {
-        Ok(v) => s.update.set_latest(v),
-        Err(e) => log::info!("Roblox version check failed: {e}"),
-    }
+    production_version(&s).await;
     let c = publish(app);
     let enabled = s.db.settings().inspect_err(|e| log::warn!("auto-update: settings unreadable, skipped: {e}")).is_ok_and(|v| v.auto_update);
     let running = crate::instances::process::roblox_processes().len();
@@ -510,6 +516,27 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn version_checks_share_a_request_and_refresh_after_expiry() {
+        let updater = Updater::new();
+        let requests = std::sync::atomic::AtomicUsize::new(0);
+        let fetch = || async {
+            requests.fetch_add(1, Ordering::Relaxed);
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            Ok("version-0123456789abcdef".to_owned())
+        };
+        let (hold, executable) = tokio::join!(updater.lookup(fetch()), updater.lookup(fetch()));
+        assert_eq!(hold.as_deref(), Some("version-0123456789abcdef"));
+        assert_eq!(executable, hold);
+        assert_eq!(requests.load(Ordering::Relaxed), 1);
+
+        *updater.last_lookup.lock().await = Some(Instant::now() - Duration::from_secs(11));
+        let fallback = updater.lookup(async { Err(AppError::Network("offline".into())) }).await;
+        assert_eq!(fallback, hold);
+        assert_eq!(updater.lookup(fetch()).await, hold);
+        assert_eq!(requests.load(Ordering::Relaxed), 1);
+    }
 
     #[test]
     fn version_names() {

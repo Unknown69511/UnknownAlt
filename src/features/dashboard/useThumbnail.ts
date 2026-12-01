@@ -52,12 +52,17 @@ export function useThumbnail(id: string, canvas: RefObject<HTMLCanvasElement | n
     const visible = () => inView && !document.hidden;
     const release = () => { thumb?.(); thumb = undefined; };
 
-    if (!fps) {
-      el.width = 0;
-      el.height = 0;
+    function clearPicture() {
+      if (el.width || el.height) {
+        el.width = 0;
+        el.height = 0;
+      }
+      known = 0;
       setPainted(false);
       setAgeS(null);
     }
+
+    if (!fps) clearPicture();
 
     function schedule(delay: number) {
       clearTimeout(timer);
@@ -113,6 +118,7 @@ export function useThumbnail(id: string, canvas: RefObject<HTMLCanvasElement | n
       ++generation;
       release();
       askingSince = performance.now();
+      if (!visible()) clearPicture();
       schedule(0);
     }
 
@@ -127,6 +133,8 @@ export function useThumbnail(id: string, canvas: RefObject<HTMLCanvasElement | n
       stopped = true;
       clearTimeout(timer);
       release();
+      el.width = 0;
+      el.height = 0;
       observer.unobserve(el);
       visibleCards.delete(el);
       watchers.delete(el);

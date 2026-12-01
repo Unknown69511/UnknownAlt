@@ -594,6 +594,8 @@
   "launch.batch.label": "一括起動",
   "launch.batch.dismiss": "一括起動を閉じる",
   "launch.batch.cancelling": "キャンセル中…",
+  "launch.batch.cancelAll": "すべてキャンセル",
+  "launch.batch.cancelAccount": "{name} の起動をキャンセル",
   "launch.batch.inGame": "ゲーム中",
   "launch.batch.inGameDone": "ゲーム中/完了",
   "launch.batch.failed_other": "{count} 件失敗",

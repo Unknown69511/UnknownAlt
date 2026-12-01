@@ -594,6 +594,8 @@
   "launch.batch.label": "Batch",
   "launch.batch.dismiss": "Tutup batch",
   "launch.batch.cancelling": "Membatalkan…",
+  "launch.batch.cancelAll": "Batalkan semua",
+  "launch.batch.cancelAccount": "Batalkan peluncuran untuk {name}",
   "launch.batch.inGame": "dalam game",
   "launch.batch.inGameDone": "dalam game / selesai",
   "launch.batch.failed_other": "{count} gagal",

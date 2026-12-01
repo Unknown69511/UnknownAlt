@@ -91,7 +91,7 @@ let settings: Settings = {
   adaptive: { enabled: false, background: { cpuCap: 25, eco: true, trimEveryMin: null, affinity: null } }, bandwidthKbps: 0,
   antiAfk: { enabled: false, intervalMin: 15 },
   discord: { crash: true, hang: true, memRestart: true, disconnect: true, restart: true, breaker: true, batchDone: true, launch: false, signIn: true, throttle: false, update: true, pc: false, statusEveryMin: 0, ping: "", pingLevel: "urgent" },
-  autoUpdate: false, selfUpdate: true, tabLayout: "top", discordPresence: true, discordRpc: { showGame: true, showCount: true, showElapsed: true, showButtons: true, customDetails: "", customState: "", activity: "playing", statusText: "app", image: "logo", imageUrl: "", imageText: "", idleDetails: "", idleState: "", onlyInGame: false, button1Label: "", button1Url: "", button2Label: "", button2Url: "" }, onlineCount: true, restartEveryH: 0, closeAfterH: 0, signInWatch: true, toggleHotkey: "", tileHotkey: "", minimizeHotkey: "", minimizeOnLaunch: false, microWidth: 320, microHeight: 240, tinyOnLaunch: false, panicHotkey: "", cleanLogs: false, fpsCap: 0, lowGraphics: true, skipSplash: false, protectMain: true, muteOnLaunch: false, windowLayout: "off", layoutMonitor: "", keepSpots: false, lighterRendering: true, renderFlags: { msaa: "x1", texture: "lowest", mode: "default", graySky: false, noGrass: true, lowestFrm: true, pauseVoxelizer: false },
+  autoUpdate: false, selfUpdate: true, tabLayout: "top", discordPresence: true, discordRpc: { showGame: true, showCount: true, showElapsed: true, showButtons: true, customDetails: "Managing ALTS", customState: "On an Adventure", activity: "competing", statusText: "app", image: "logo", imageUrl: "", imageText: "", idleDetails: "", idleState: "", onlyInGame: false, button1Label: "", button1Url: "", button2Label: "", button2Url: "" }, onlineCount: true, restartEveryH: 0, closeAfterH: 0, signInWatch: true, toggleHotkey: "", tileHotkey: "", minimizeHotkey: "", minimizeOnLaunch: false, microWidth: 320, microHeight: 240, tinyOnLaunch: false, panicHotkey: "", cleanLogs: false, fpsCap: 0, lowGraphics: true, skipSplash: false, protectMain: true, muteOnLaunch: false, windowLayout: "off", layoutMonitor: "", keepSpots: false, lighterRendering: true, renderFlags: { msaa: "x1", texture: "lowest", mode: "default", graySky: false, noGrass: true, lowestFrm: true, pauseVoxelizer: false },
   askBrowserLinks: false, customFlags: {}, customFlagsScope: "global", lockPurchases: true, rolimonsValues: false,
   allowPublicNetworks: true, language: "", modsOn: true, modsAck: false, onboarded: false,
 };
@@ -734,15 +734,20 @@ async function runBatch(b: BulkProgress, fpsCap: number | null) {
     : null;
   let prev: Instance | null = null;
   for (const item of b.items) {
+    const skipped = () => item.stage.kind === "cancelled";
+    if (skipped()) continue;
     if (prev) {
       const p: Instance = prev;
-      await until(() => p.state !== "starting" || batchCancel, 30_000);
-      await until(() => batchCancel, b.delayMs - 1000 + Math.random() * 2000);
+      await until(() => p.state !== "starting" || batchCancel || skipped(), 30_000);
+      if (!skipped()) await until(() => batchCancel || skipped(), b.delayMs - 1000 + Math.random() * 2000);
     }
     if (batchCancel) break;
+    if (skipped()) continue;
     item.stage = { kind: "ticket" };
     bulkChanged();
     await sleep(800);
+    if (batchCancel) break;
+    if (skipped()) continue;
     const a = find(item.accountId);
     if (!a || a.username === "afk_unit_1") {
       if (a) {
@@ -1108,7 +1113,15 @@ async function handle(cmd: string, args: Args): Promise<unknown> {
       return startBatch(args.request);
     case "bulk_cancel":
       if (!batch || batch.batchId !== args.batchId) return fail("notFound", "That batch isn't running.");
-      if (!batch.done) batchCancel = true;
+      if (!batch.done) {
+        for (const item of batch.items) {
+          if (!item.instanceId && (item.stage.kind === "queued" || item.stage.kind === "ticket")
+              && (args.accountId == null || args.accountId === item.accountId)) {
+            item.stage = { kind: "cancelled" };
+          }
+        }
+        bulkChanged();
+      }
       return null;
     case "bulk_current":
       return batch && structuredClone(batch);
@@ -1286,6 +1299,8 @@ async function handle(cmd: string, args: Args): Promise<unknown> {
     case "instance_thumbs":
       // Windows draws these; the preview has none.
       return null;
+    case "client_previews_enabled":
+      return undefined;
     case "instance_thumbnail": {
       const i = instances.find((x) => x.id === args.id);
       if (!i) return fail("notFound", "Not found.");
@@ -1325,7 +1340,7 @@ async function handle(cmd: string, args: Args): Promise<unknown> {
       const state = idle(r.idleState, r.customState) ?? (r.showCount ? `Running ${instances.length} alts` : null);
       const own = [[r.button1Label, r.button1Url], [r.button2Label, r.button2Url]].filter(([l, u]) => l.trim() && u.startsWith("https://")).map(([l]) => l);
       const image = r.image === "none" ? null : r.image === "custom" && r.imageUrl.startsWith("https://") ? r.imageUrl : "unknownalt";
-      return { shown, activity: r.activity, statusText: r.statusText, details: shown ? details : "", state: shown ? state : null, image: shown ? image : null, imageText: r.imageText || "UnknownALT · Managing Roblox alts", elapsed: r.showElapsed, buttons: shown && r.showButtons ? (own.length ? own : ["Get UnknownALT", "Join Discord"]) : [] };
+      return { shown, activity: r.activity, statusText: r.statusText, details: shown ? details : "", state: shown ? state : null, image: shown ? image : null, imageText: r.imageText || "UnknownALT", elapsed: r.showElapsed, buttons: shown && r.showButtons ? (own.length ? own : ["Visit website", "Join The Discord"]) : [] };
     }
     case "monitors":
       return [{ id: String.raw`\\.\DISPLAY1`, width: 2560, height: 1440, primary: true }, { id: String.raw`\\.\DISPLAY2`, width: 1920, height: 1080, primary: false }];

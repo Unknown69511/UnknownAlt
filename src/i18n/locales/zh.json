@@ -594,6 +594,8 @@
   "launch.batch.label": "批量",
   "launch.batch.dismiss": "关闭批量面板",
   "launch.batch.cancelling": "正在取消…",
+  "launch.batch.cancelAll": "全部取消",
+  "launch.batch.cancelAccount": "取消启动 {name}",
   "launch.batch.inGame": "游戏中",
   "launch.batch.inGameDone": "游戏中 / 完成",
   "launch.batch.failed_other": "{count} 个失败",

@@ -137,7 +137,7 @@ fn args_for(s: &App, account_id: i64) -> Result<Vec<String>> {
     launch_args(&own.map_or_else(|| s.db.settings().map(|v| v.launch_args), Ok)?)
 }
 
-/// One launch: resolve → `client-assertion` (failure ignored) → `authentication-ticket` →
+/// One launch: resolve → `client-assertion` → `authentication-ticket` →
 /// URI with a fresh `browsertrackerid` → start the client (`update::launch_client` + `client::start`,
 /// with the account's or the default launch arguments after the URI). Just before the client
 /// starts, `fps_cap`, else the account's or the default FPS cap, and the lowest graphics when
@@ -145,10 +145,21 @@ fn args_for(s: &App, account_id: i64) -> Result<Vec<String>> {
 /// once the client has started; a task keeps `client_settings::LOCK` until the client has read
 /// the file and the user's own are back, so the next launch waits for that, not the caller.
 /// `AppError::Locked` when the vault is locked; cookie errors as the API client maps them.
-pub async fn launch(s: &App, account_id: i64, target: &LaunchTarget, fps_cap: Option<u32>, admission_epoch: u64, kills: u64) -> Result<LaunchInfo> {
+pub async fn launch(s: &App, account_id: i64, target: &LaunchTarget, fps_cap: Option<u32>, admission_epoch: u64, kills: u64, batch_id: Option<&str>) -> Result<LaunchInfo> {
+    let cancelled = || s.bulk.kills() != kills || batch_id.is_some_and(|id| s.bulk.account_cancelled(id, account_id));
     // First: the previous launch's client may still be reading the settings file, and this
     // launch's exe, ticket and start time should come after that wait, not before it.
-    let held = client_settings::LOCK.lock().await;
+    let held = if let Some(id) = batch_id {
+        tokio::select! {
+            held = client_settings::LOCK.lock() => held,
+            _ = s.bulk.wait_cancelled(id, account_id) => return Err(AppError::Cancelled),
+        }
+    } else {
+        client_settings::LOCK.lock().await
+    };
+    if cancelled() {
+        return Err(AppError::Cancelled);
+    }
     let cookie = account_cookie(s, account_id)?;
     // Before any cookie call: no ticket is fetched when Roblox isn't installed or the arguments
     // are refused.
@@ -165,20 +176,13 @@ pub async fn launch(s: &App, account_id: i64, target: &LaunchTarget, fps_cap: Op
         (Some(w), Some(m)) => Some(format!("{w} {}", tr!("Modpacks weren't applied: {why}", why = m))),
     };
     loop {
-    // Read again before each call: Roblox can rotate the cookie in any answer, and the old one stops working.
-    crate::management::wait(s, admission_epoch, || s.bulk.kills()!=kills || s.bulk.account_cancelled(account_id)).await?;
-    let assertion = s
-        .api
-        .client_assertion(account_id, &account_cookie(s, account_id)?)
-        .await
-        .inspect_err(|e| log::warn!("client assertion for account {account_id} failed, ticket fetched without it: {e}"))
-        .ok();
-    let mut ticket = s.api.authentication_ticket(account_id, &account_cookie(s, account_id)?, assertion.as_ref()).await?;
-    let admitted_at=std::time::Instant::now();
-    crate::management::wait(s, admission_epoch, ||s.bulk.kills()!=kills || s.bulk.account_cancelled(account_id)).await?;
-    if admitted_at.elapsed()>std::time::Duration::from_secs(1) {
-        // Never use a ticket that aged while a resource/manual pause held the queue.
-        ticket=s.api.authentication_ticket(account_id,&account_cookie(s,account_id)?,assertion.as_ref()).await?;
+    crate::management::wait(s, admission_epoch, cancelled).await?;
+    let ticket = s.api.launch_ticket(account_id, || account_cookie(s, account_id)).await?;
+    let admitted_at = std::time::Instant::now();
+    let waited = crate::management::wait(s, admission_epoch, cancelled).await?;
+    if waited && admitted_at.elapsed() > std::time::Duration::from_secs(1) {
+        // A genuine queue hold can age both the assertion and the ticket.
+        continue;
     }
     let (browser_tracker_id, started_at) = (uri::new_browser_tracker_id(), crate::commands::now_ms());
     let place = uri::PlaceLaunch { join: &join, browser_tracker_id, join_attempt_id: Uuid::new_v4() };
@@ -216,9 +220,13 @@ pub async fn launch(s: &App, account_id: i64, target: &LaunchTarget, fps_cap: Op
         }
     };
     let since = std::time::SystemTime::now();
-    let Some(started) = s.management.start_if_admitted(admission_epoch,
-        s.bulk.kills()!=kills || s.bulk.account_cancelled(account_id),
-        || client::start(&exe, &uri::player_uri(&ticket, started_at, &place, production), &args)) else {
+    let start = || client::start(&exe, &uri::player_uri(&ticket, started_at, &place, production), &args);
+    let Some(started) = s.management.start_if_admitted(admission_epoch, cancelled(), || {
+        match batch_id {
+            Some(id) => s.bulk.start_account(id, account_id, start),
+            None => start(),
+        }
+    }) else {
         // Pause won the final race. Restore temporary Roblox settings while waiting,
         // retain this launch's place and fetch a fresh ticket after Resume All.
         put_back(undo);
@@ -282,8 +290,7 @@ pub async fn launch_check(s: &App, account_id: i64, target: &LaunchTarget) -> Re
     client::find()?;
     args_for(s, account_id)?;
     resolve(&s.api, account_id, &cookie, target).await?;
-    let assertion = s.api.client_assertion(account_id, &account_cookie(s, account_id)?).await.ok();
-    s.api.authentication_ticket(account_id, &account_cookie(s, account_id)?, assertion.as_ref()).await.map(drop)
+    s.api.launch_ticket(account_id, || account_cookie(s, account_id)).await.map(drop)
 }
 
 pub(crate) fn account_cookie(s: &App, account_id: i64) -> Result<Secret> {

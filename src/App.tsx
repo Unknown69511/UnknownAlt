@@ -6,6 +6,7 @@ import { AppMenu } from "./app/AppMenu";
 import { TitleTools } from "./app/TitleTools";
 import { useTheme } from "./app/theme";
 import { playAllAgain } from "./features/dashboard/Ended";
+import { syncPreviewPreference } from "./features/dashboard/previewFps";
 import { PublicNetworkBanner } from "./features/settings/PublicNetworkBanner";
 import { resetLaunches } from "./features/launch/launchQueue";
 import { Splash } from "./features/splash/Splash";
@@ -43,6 +44,7 @@ export default function App() {
 
 function Root() {
   const qc = useQueryClient();
+  useEffect(syncPreviewPreference, []);
   const vault = useVault();
   const settings = useSettings();
   const setSettings = useSetSettings();
@@ -110,7 +112,10 @@ function Root() {
       events.onInstancesChanged(() => {
         for (const queryKey of [qk.instances, qk.rpcPreview, qk.multi, qk.crashes, ["serverHistory"]]) qc.invalidateQueries({ queryKey });
       }),
-      events.onBulkProgress((p) => qc.setQueryData(qk.bulk, p)),
+      events.onBulkProgress((p) => {
+        void qc.cancelQueries({ queryKey: qk.bulk }, { revert: false, silent: true });
+        qc.setQueryData(qk.bulk, p);
+      }),
       events.onRobloxClient((c) => qc.setQueryData(qk.client, c)),
       events.onNetwork((n) => qc.setQueryData(qk.network, n)),
       events.onAppUpdate((u) => qc.setQueryData(qk.appUpdate, u)),

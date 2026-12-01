@@ -656,6 +656,8 @@
   "launch.batch.label": "Serija",
   "launch.batch.dismiss": "Odbaci seriju",
   "launch.batch.cancelling": "Otkazivanje…",
+  "launch.batch.cancelAll": "Otkaži sve",
+  "launch.batch.cancelAccount": "Otkaži pokretanje za {name}",
   "launch.batch.inGame": "u igri",
   "launch.batch.inGameDone": "u igri / gotovo",
   "launch.batch.failed_one": "{count} neuspješan",

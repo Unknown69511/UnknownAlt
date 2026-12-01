@@ -625,6 +625,8 @@
   "launch.batch.label": "Lote",
   "launch.batch.dismiss": "Dispensar lote",
   "launch.batch.cancelling": "Cancelando…",
+  "launch.batch.cancelAll": "Cancelar tudo",
+  "launch.batch.cancelAccount": "Cancelar a inicialização de {name}",
   "launch.batch.inGame": "no jogo",
   "launch.batch.inGameDone": "no jogo / concluído",
   "launch.batch.failed_one": "{count} falhou",

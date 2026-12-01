@@ -41,7 +41,9 @@ use windows::core::{Interface, Result, factory};
 use super::window::{Shot, Thumb};
 
 /// A capture nobody asked a picture of for this long is closed.
-const IDLE: Duration = Duration::from_secs(5);
+const IDLE: Duration = Duration::from_secs(2);
+/// Only the newest compositor frame is used. One full-size buffer is enough per client.
+const FRAME_BUFFERS: i32 = 1;
 /// Keep a recent still briefly for minimized clients.
 const SHOT_TTL: Duration = Duration::from_secs(15);
 /// How soon the worker looks again at a copy the GPU hasn't finished, or a capture that has no frame yet.
@@ -55,6 +57,26 @@ const FORMAT: DirectXPixelFormat = DirectXPixelFormat::B8G8R8A8UIntNormalized;
 struct Request {
     hwnd: isize,
     max_w: u32,
+}
+
+static ENABLED: AtomicBool = AtomicBool::new(false);
+static WORKER: OnceLock<SyncSender<Request>> = OnceLock::new();
+
+pub fn set_enabled(enabled: bool) {
+    if ENABLED.swap(enabled, Ordering::Relaxed) && !enabled {
+        wake();
+    }
+}
+
+/// Wake a running worker to release current capture resources. Does not start one.
+pub fn wake() {
+    if let Some(worker) = WORKER.get() {
+        let _ = worker.try_send(Request { hwnd: 0, max_w: 0 });
+    }
+}
+
+pub fn enabled() -> bool {
+    ENABLED.load(Ordering::Relaxed) && crate::main_shown()
 }
 
 /// The newest picture of each recently captured window.
@@ -80,10 +102,9 @@ fn refused() -> MutexGuard<'static, HashMap<isize, Instant>> {
 /// its size); `last` has it once a frame came. The window must not be minimized (nothing is drawn
 /// then). Requests are dropped if the capture worker is busy. The previous picture can still be used.
 pub fn request(hwnd: HWND, max_w: u32) {
-    if UNAVAILABLE.load(Ordering::Relaxed) {
+    if !enabled() || UNAVAILABLE.load(Ordering::Relaxed) {
         return;
     }
-    static WORKER: OnceLock<SyncSender<Request>> = OnceLock::new();
     let worker = WORKER.get_or_init(|| {
         let (tx, rx) = mpsc::sync_channel(64);
         if let Err(e) = std::thread::Builder::new().name("capture".into()).spawn(move || run(&rx)) {
@@ -183,6 +204,14 @@ fn run(requests: &Receiver<Request>) {
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => return,
         }
+        if !enabled() {
+            captures.drain().for_each(|(_, capture)| close(&capture));
+            gpu = None;
+            shots().clear();
+            refused().clear();
+            continue;
+        }
+        wanted.remove(&0);
         // SAFETY: asks our own device one question. Asked apart from frames: a lost device has none.
         if gpu.as_ref().is_some_and(|g| unsafe { g.device.GetDeviceRemovedReason() }.is_err()) {
             log::info!("live previews: the Direct3D device was lost, making a new one");
@@ -213,15 +242,15 @@ fn run(requests: &Receiver<Request>) {
         }
         if swept.elapsed() >= IDLE {
             swept = Instant::now();
-            captures.retain(|_, c| {
-                let keep = c.used.elapsed() < IDLE;
+            // SAFETY: asks whether a handle still names a window.
+            let exists = |h: &isize| unsafe { IsWindow(Some(HWND(*h as _))) }.as_bool();
+            captures.retain(|hwnd, c| {
+                let keep = c.used.elapsed() < IDLE && exists(hwnd);
                 if !keep {
                     close(c);
                 }
                 keep
             });
-            // SAFETY: asks whether a handle still names a window.
-            let exists = |h: &isize| unsafe { IsWindow(Some(HWND(*h as _))) }.as_bool();
             shots().retain(|h, shot| shot.at.elapsed() < SHOT_TTL && exists(h));
             refused().retain(|h, at| at.elapsed() < SHOT_TTL && exists(h));
             if captures.is_empty() { gpu = None; }
@@ -374,7 +403,7 @@ fn start(gpu: &Gpu, hwnd: HWND, max_w: u32) -> Result<Capture> {
     // SAFETY: a capture item for a window handle; fails for a window that is gone.
     let item: GraphicsCaptureItem = unsafe { interop.CreateForWindow(hwnd)? };
     let size = item.Size()?;
-    let pool = Direct3D11CaptureFramePool::CreateFreeThreaded(&gpu.winrt, FORMAT, 2, size)?;
+    let pool = Direct3D11CaptureFramePool::CreateFreeThreaded(&gpu.winrt, FORMAT, FRAME_BUFFERS, size)?;
     let session = pool.CreateCaptureSession(&item)?;
     if let Err(e) = session.SetIsBorderRequired(false) {
         log::debug!("live preview: window {:#x} keeps the yellow border: {e}", hwnd.0 as isize);
@@ -391,7 +420,7 @@ fn copy(gpu: &Gpu, c: &mut Capture, frame: &Direct3D11CaptureFrame) -> Result<bo
     let content = frame.ContentSize()?;
     if content.Width != c.size.Width || content.Height != c.size.Height {
         // The window was resized: later frames come at its new size.
-        c.pool.Recreate(&gpu.winrt, FORMAT, 2, content)?;
+        c.pool.Recreate(&gpu.winrt, FORMAT, FRAME_BUFFERS, content)?;
         c.size = content;
         return Ok(false);
     }
@@ -477,6 +506,7 @@ mod tests {
         // SAFETY: looks up a window by class name.
         let hwnd = unsafe { FindWindowW(w!("Shell_TrayWnd"), None) }.expect("a taskbar");
         // The first request starts the capture; frames come once it runs.
+        super::set_enabled(true);
         let mut shot = None;
         for _ in 0..20 {
             request(hwnd, 480);
@@ -490,6 +520,14 @@ mod tests {
         assert!(t.width <= 480 && t.width > 0 && t.height > 0);
         assert_eq!(t.rgba.len(), (t.width * t.height * 4) as usize);
         assert!(t.rgba.chunks(4).any(|p| p[..3] != t.rgba[..3]), "not one flat colour");
+        super::set_enabled(false);
+        for _ in 0..20 {
+            if last(hwnd).is_none() {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        panic!("turning previews off left the old frame cached");
     }
 
     /// Brightness of the window in `UNKNOWNALT_TEST_HWND` over 6 s of pictures, 15 a second: median,
@@ -499,6 +537,7 @@ mod tests {
     fn measures_flashes() {
         let Ok(h) = std::env::var("UNKNOWNALT_TEST_HWND") else { return };
         let hwnd = windows::Win32::Foundation::HWND(h.parse::<isize>().unwrap() as _);
+        super::set_enabled(true);
         let mut means = Vec::new();
         let mut pictures = std::collections::HashSet::new();
         let start = std::time::Instant::now();

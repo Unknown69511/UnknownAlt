@@ -164,8 +164,7 @@ askBrowserLinks: boolean,
  */
 selfUpdate: boolean, 
 /**
- * Discord rich presence through the upstream registered application (`rpc`); its external
- * application name is unchanged, with local UnknownALT details and the game/alt count.
+ * Discord Rich Presence through UnknownALT's registered application (`rpc`).
  */
 discordPresence: boolean, 
 /**

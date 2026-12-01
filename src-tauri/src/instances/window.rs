@@ -416,10 +416,12 @@ fn saved() -> MutexGuard<'static, Vec<(String, u32, WINDOWPLACEMENT)>> {
 /// Minimizes the client without taking the focus (Minimize on launch); nothing if it has no window
 /// or is minimized already. First one picture of it, for up to `LAUNCH_PICTURE_WAIT`: a minimized
 /// client draws nothing, and its card would stay empty.
-pub fn hide_on_launch(pid: u32) {
+pub fn hide_on_launch(pid: u32, preview: bool) {
     let Some((hwnd, false)) = process::main_window(pid) else { return };
     let until = Instant::now() + LAUNCH_PICTURE_WAIT;
-    while super::capture::last(hwnd).is_none() && !super::capture::unsupported(hwnd) && Instant::now() < until {
+    while preview && super::capture::enabled() && super::capture::last(hwnd).is_none()
+        && !super::capture::unsupported(hwnd) && Instant::now() < until
+    {
         super::capture::request(hwnd, LAUNCH_PICTURE_W);
         std::thread::sleep(Duration::from_millis(100));
     }
