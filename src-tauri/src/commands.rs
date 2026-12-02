@@ -1743,16 +1743,14 @@ pub(crate) fn cached_game_name(s: &App, place_id: i64) -> Option<String> {
     cached_game(s, place_id).map(|g| g.name)
 }
 
-/// What Discord shows now on the user's profile (`rpc::preview`).
-#[tauri::command]
-pub fn rpc_preview(s: State<'_, App>) -> Result<crate::model::RpcPreview> {
-    crate::rpc::preview(&s)
-}
-
 /// Cached for `settings.cache_minutes` (key `game:<place_id>`, JSON of `GameInfo`). No cookie.
 /// `NotFound` when Roblox knows no such place (no universe) or no such game.
 #[tauri::command]
 pub async fn game_info(s: State<'_, App>, place_id: i64) -> Result<GameInfo> {
+    get_game_info(&s, place_id).await
+}
+
+pub(crate) async fn get_game_info(s: &App, place_id: i64) -> Result<GameInfo> {
     let key = format!("game:{place_id}");
     let ttl = s.db.settings()?.cache_minutes as i64 * 60_000;
     if let Some((json, _)) = s.db.cache_get(&key, ttl, now_ms())?
@@ -4137,23 +4135,10 @@ pub(crate) fn set_settings(app: &AppHandle, s: &App, patch: SettingsPatch) -> Re
     if let Some(a) = patch.ask_browser_links { v.ask_browser_links = a }
     let self_update = patch.self_update.filter(|&u| u != v.self_update);
     if let Some(u) = self_update { v.self_update = u }
+    let presence_changed = patch.discord_presence.is_some_and(|p| p != v.discord_presence)
+        || patch.discord_rpc.as_ref().is_some_and(|r| r != &v.discord_rpc);
     if let Some(p) = patch.discord_presence { v.discord_presence = p }
-    if let Some(mut r) = patch.discord_rpc {
-        let line = |t: &str, max: usize| t.trim().chars().take(max).collect::<String>();
-        for t in [&mut r.custom_details, &mut r.custom_state, &mut r.idle_details, &mut r.idle_state, &mut r.image_text] {
-            *t = line(t, 128);
-        }
-        for t in [&mut r.button1_label, &mut r.button2_label] {
-            *t = line(t, 32);
-        }
-        for u in [&mut r.image_url, &mut r.button1_url, &mut r.button2_url] {
-            *u = u.trim().to_owned();
-            if !u.is_empty() && !crate::rpc::is_link(u) {
-                return Err(AppError::Invalid(tr!("Links must start with https:// and have no spaces.")));
-            }
-        }
-        v.discord_rpc = r;
-    }
+    if let Some(r) = patch.discord_rpc { v.discord_rpc = r; }
     if let Some(o) = patch.online_count { v.online_count = o }
     if let Some(o) = patch.sign_in_watch { v.sign_in_watch = o }
     for (hours, to) in [(patch.restart_every_h, &mut v.restart_every_h), (patch.close_after_h, &mut v.close_after_h)] {
@@ -4242,6 +4227,7 @@ pub(crate) fn set_settings(app: &AppHandle, s: &App, patch: SettingsPatch) -> Re
         crate::i18n::set(&v.language);
     }
     if reminders_changed { crate::instances::afk::settings_changed(); }
+    if presence_changed { let _ = app.emit("settings://changed", ()); }
     crate::tray::refresh(app);
     if let Some(u) = self_update {
         crate::self_update::switched(app, u);

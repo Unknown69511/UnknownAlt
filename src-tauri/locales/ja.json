@@ -318,7 +318,6 @@
   "Idling": "待機中",
   "Playing a Roblox game": "Roblox のゲームをプレイ中",
   "Playing {game}": "{game} をプレイ中",
-  "Managing Roblox alts": "Roblox のサブ垢を管理中",
   "That folder's name can't be used.": "そのフォルダー名は使えません。",
   "This data was saved by a newer UnknownALT. Install the newest UnknownALT to open it. Nothing was changed.": "このデータは新しいバージョンの UnknownALT で保存されています。開くには最新の UnknownALT をインストールしてください。何も変更されていません。",
   "That folder already has an UnknownALT database.": "そのフォルダーにはすでに UnknownALT のデータベースがあります。",
@@ -387,20 +386,13 @@
   "{version} ({n} files didn't match this Roblox version)": {
     "other": "{version}（{n} 件のファイルがこの Roblox バージョンに一致しませんでした）"
   },
-  "{n} alts open": {
-    "other": "サブ垢 {n} 個を起動中"
-  },
   "Running {n} alts": {
     "other": "サブ垢 {n} 個を実行中"
-  },
-  "{n} alts · {games} games": {
-    "other": "サブ垢 {n} 個・{games} ゲーム"
   },
   "**{name}**: the client closed; the cause is not confirmed.": "**{name}**: the client closed; the cause is not confirmed.",
   "**{name}**: restarted after the client closed.": "**{name}**: restarted after the client closed.",
   "Roblox has not finished starting. Open Smart Troubleshooter for checks. Its window was left running.": "Roblox has not finished starting. Open Smart Troubleshooter for checks. Its window was left running.",
   "Roblox has not finished starting. Open Smart Troubleshooter.": "Roblox has not finished starting. Open Smart Troubleshooter.",
-  "Links must start with https:// and have no spaces.": "リンクは https:// で始まり、空白を含めないでください。",
   "Roblox wants human checks from several accounts in a row. Wait a few minutes.": "Roblox が複数のアカウントで続けてロボット確認を求めています。数分待ってください。",
   "A VPN seems to be on, and Roblox refuses VPN addresses more often. Try without it, or leave Roblox and UnknownALT out of it (split tunneling).": "VPN がオンになっているようです。Roblox は VPN のアドレスを拒否しやすくなっています。VPN なしで試すか、Roblox と UnknownALT を VPN の対象から外してください (スプリットトンネリング)。",
   "Idle reminders": "Idle reminders",

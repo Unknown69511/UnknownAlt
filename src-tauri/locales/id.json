@@ -318,7 +318,6 @@
   "Idling": "Menganggur",
   "Playing a Roblox game": "Bermain game Roblox",
   "Playing {game}": "Bermain {game}",
-  "Managing Roblox alts": "Mengelola alt Roblox",
   "That folder's name can't be used.": "Nama folder itu tidak dapat dipakai.",
   "This data was saved by a newer UnknownALT. Install the newest UnknownALT to open it. Nothing was changed.": "Data ini disimpan oleh UnknownALT yang lebih baru. Pasang UnknownALT terbaru untuk membukanya. Tidak ada yang diubah.",
   "That folder already has an UnknownALT database.": "Folder itu sudah berisi basis datan UnknownAlt.",
@@ -387,20 +386,13 @@
   "{version} ({n} files didn't match this Roblox version)": {
     "other": "{version} ({n} file tidak cocok dengan versi Roblox ini)"
   },
-  "{n} alts open": {
-    "other": "{n} alt terbuka"
-  },
   "Running {n} alts": {
     "other": "Menjalankan {n} alt"
-  },
-  "{n} alts · {games} games": {
-    "other": "{n} alt · {games} game"
   },
   "**{name}**: the client closed; the cause is not confirmed.": "**{name}**: the client closed; the cause is not confirmed.",
   "**{name}**: restarted after the client closed.": "**{name}**: restarted after the client closed.",
   "Roblox has not finished starting. Open Smart Troubleshooter for checks. Its window was left running.": "Roblox has not finished starting. Open Smart Troubleshooter for checks. Its window was left running.",
   "Roblox has not finished starting. Open Smart Troubleshooter.": "Roblox has not finished starting. Open Smart Troubleshooter.",
-  "Links must start with https:// and have no spaces.": "Tautan harus diawali https:// dan tanpa spasi.",
   "Roblox wants human checks from several accounts in a row. Wait a few minutes.": "Roblox meminta verifikasi manusia dari beberapa akun berturut-turut. Tunggu beberapa menit.",
   "A VPN seems to be on, and Roblox refuses VPN addresses more often. Try without it, or leave Roblox and UnknownALT out of it (split tunneling).": "Sepertinya VPN sedang aktif, dan Roblox lebih sering menolak alamat VPN. Coba tanpa VPN, atau kecualikan Roblox dan UnknownALT darinya (split tunneling).",
   "Idle reminders": "Idle reminders",

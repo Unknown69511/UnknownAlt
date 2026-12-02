@@ -1,3 +1,8 @@
+# UnknownALT 1.2.21
+
+- Simplify Discord Rich Presence to an enable switch, Quick Looks, and logo or game art. Use the Main Account’s game first, then the earliest selected eligible launch, with actual session duration and an alt count that excludes the Main Account.
+- Select, change, or clear the Main Account from Home and Play, or mark an account from its menu. Show its badge in account lists and client views.
+
 # UnknownALT 1.2.20
 
 - Set Discord Rich Presence to Competing by default with “Managing ALTS,” “On an Adventure,” and updated website and community buttons.

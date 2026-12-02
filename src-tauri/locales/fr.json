@@ -318,7 +318,6 @@
   "Idling": "Inactif",
   "Playing a Roblox game": "Joue à un jeu Roblox",
   "Playing {game}": "Joue à {game}",
-  "Managing Roblox alts": "Gère des alts Roblox",
   "That folder's name can't be used.": "Le nom de ce dossier ne peut pas être utilisé.",
   "This data was saved by a newer UnknownALT. Install the newest UnknownALT to open it. Nothing was changed.": "Ces données ont été enregistrées par un UnknownALT plus récent. Installe le dernier UnknownALT pour les ouvrir. Rien n'a été modifié.",
   "That folder already has an UnknownALT database.": "Ce dossier contient déjà une base de données UnknownAlt.",
@@ -396,23 +395,14 @@
     "one": "{version} ({n} fichier ne correspond pas à cette version de Roblox)",
     "other": "{version} ({n} fichiers ne correspondent pas à cette version de Roblox)"
   },
-  "{n} alts open": {
-    "one": "{n} alt ouvert",
-    "other": "{n} alts ouverts"
-  },
   "Running {n} alts": {
     "one": "{n} alt en cours",
     "other": "{n} alts en cours"
-  },
-  "{n} alts · {games} games": {
-    "one": "{n} alt · {games} jeux",
-    "other": "{n} alts · {games} jeux"
   },
   "**{name}**: the client closed; the cause is not confirmed.": "**{name}**: the client closed; the cause is not confirmed.",
   "**{name}**: restarted after the client closed.": "**{name}**: restarted after the client closed.",
   "Roblox has not finished starting. Open Smart Troubleshooter for checks. Its window was left running.": "Roblox has not finished starting. Open Smart Troubleshooter for checks. Its window was left running.",
   "Roblox has not finished starting. Open Smart Troubleshooter.": "Roblox has not finished starting. Open Smart Troubleshooter.",
-  "Links must start with https:// and have no spaces.": "Les liens doivent commencer par https:// et ne pas contenir d'espaces.",
   "Roblox wants human checks from several accounts in a row. Wait a few minutes.": "Roblox veut vérifier que tu es humain sur plusieurs comptes d'affilée. Attends quelques minutes.",
   "A VPN seems to be on, and Roblox refuses VPN addresses more often. Try without it, or leave Roblox and UnknownALT out of it (split tunneling).": "Un VPN semble actif, et Roblox refuse plus souvent les adresses VPN. Essaie sans, ou exclus Roblox et UnknownALT du VPN (split tunneling).",
   "Idle reminders": "Idle reminders",

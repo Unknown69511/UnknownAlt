@@ -10,7 +10,7 @@ import { Meter } from "../../ui/Meter";
 import { Morph, Num, SPRING, Swap, TWEEN } from "../../ui/motion";
 import { StatusPill, type Tone } from "../../ui/Status";
 import { toastError } from "../../ui/Toast";
-import { accountName, Avatar } from "../accounts/shared";
+import { accountName, Avatar, MainBadge } from "../accounts/shared";
 import { launchOne, useLaunchStep } from "../launch/launchQueue";
 import { STATE_TONE, STATES, uptime } from "../launch/Running";
 import { mb, pct } from "../monitor/format";
@@ -298,7 +298,7 @@ export function ClientCard({ inst: i, account: a, detailed, width, menuOpen, onS
           <div className="flex items-center gap-2.5 min-w-0">
             {a && <Avatar account={a} size={32} />}
             <div className="flex-1 min-w-0 flex flex-col">
-              <span className="font-medium truncate">{name}</span>
+              <span className="flex items-center gap-2 min-w-0"><span className="font-medium truncate">{name}</span>{a?.main && <MainBadge />}</span>
               <span className="flex gap-1 text-[13px] text-fg-2 min-w-0">
                 <GameName placeId={i.placeId} />
                 <span className="flex-none tabular-nums">· {uptime(i.startedAt, now)}</span>
@@ -338,7 +338,7 @@ export function ClientCard({ inst: i, account: a, detailed, width, menuOpen, onS
         </div>
       ) : (
         <div className="flex flex-col gap-0.5 min-w-0 ps-1 pe-5 pb-0.5">
-          <span className="font-medium truncate text-[13px]">{a?.username ?? name}</span>
+          <span className="flex items-center gap-2 min-w-0"><span className="font-medium truncate text-[13px]">{a?.username ?? name}</span>{a?.main && <MainBadge />}</span>
           {i.note && !rejoining && <span className="alert text-[12px]">{i.note}</span>}
         </div>
       )}

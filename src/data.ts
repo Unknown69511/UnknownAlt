@@ -41,7 +41,6 @@ export const qk = {
   privateServers: ["privateServers"],
   client: ["client"],
   monitors: ["monitors"],
-  rpcPreview: ["rpcPreview"],
   launchers: ["launchers"],
   appUpdate: ["appUpdate"],
   updateAuth: ["updateAuth"],
@@ -294,10 +293,7 @@ export function useSetSettings(opts: { quiet?: boolean } = {}) {
     meta: opts.quiet ? { quiet: true } : undefined,
     mutationFn: (patch: SettingsPatch) => api.settingsSet(patch),
     onMutate: (patch) => qc.setQueryData<Settings>(qk.settings, (s) => (s ? { ...s, ...patch } : s)),
-    onSuccess: (s, patch) => {
-      if (patch.discordRpc || patch.discordPresence !== undefined) {
-        void qc.invalidateQueries({ queryKey: qk.rpcPreview });
-      }
+    onSuccess: (s) => {
       // An earlier save's answer would undo the optimistic value of a later one still on its way.
       if (qc.isMutating({ mutationKey: qk.settings }) === 1) qc.setQueryData(qk.settings, s);
       qc.invalidateQueries({ queryKey: qk.vault });

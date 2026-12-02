@@ -1,6 +1,6 @@
 [package]
 name = "unknownalt"
-version = "1.2.20"
+version = "1.2.21"
 description = "Local-only Roblox account manager"
 authors = ["Unknown69511"]
 license = "MIT"
@@ -73,6 +73,7 @@ windows = { version = "0.62", features = [
   "Win32_System_LibraryLoader",
   "Win32_System_Memory",
   "Win32_System_Performance",
+  "Win32_System_Pipes",
   "Win32_System_ProcessStatus",
   "Win32_System_Power",
   "Win32_System_Registry",

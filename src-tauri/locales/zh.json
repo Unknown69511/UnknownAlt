@@ -318,7 +318,6 @@
   "Idling": "闲置中",
   "Playing a Roblox game": "正在玩 Roblox 游戏",
   "Playing {game}": "正在玩 {game}",
-  "Managing Roblox alts": "正在管理 Roblox 小号",
   "That folder's name can't be used.": "该文件夹名称不可用。",
   "This data was saved by a newer UnknownALT. Install the newest UnknownALT to open it. Nothing was changed.": "这些数据是由更新版本的 UnknownALT 保存的。请安装最新版 UnknownALT 来打开。没有任何内容被更改。",
   "That folder already has an UnknownALT database.": "该文件夹已有 UnknownALT 数据库。",
@@ -387,20 +386,13 @@
   "{version} ({n} files didn't match this Roblox version)": {
     "other": "{version}（{n} 个文件与此 Roblox 版本不匹配）"
   },
-  "{n} alts open": {
-    "other": "已打开 {n} 个小号"
-  },
   "Running {n} alts": {
     "other": "正在运行 {n} 个小号"
-  },
-  "{n} alts · {games} games": {
-    "other": "{n} 个小号 · {games} 个游戏"
   },
   "**{name}**: the client closed; the cause is not confirmed.": "**{name}**: the client closed; the cause is not confirmed.",
   "**{name}**: restarted after the client closed.": "**{name}**: restarted after the client closed.",
   "Roblox has not finished starting. Open Smart Troubleshooter for checks. Its window was left running.": "Roblox has not finished starting. Open Smart Troubleshooter for checks. Its window was left running.",
   "Roblox has not finished starting. Open Smart Troubleshooter.": "Roblox has not finished starting. Open Smart Troubleshooter.",
-  "Links must start with https:// and have no spaces.": "链接必须以 https:// 开头且不能有空格。",
   "Roblox wants human checks from several accounts in a row. Wait a few minutes.": "Roblox 连续要求多个账号进行人机验证。请等待几分钟。",
   "A VPN seems to be on, and Roblox refuses VPN addresses more often. Try without it, or leave Roblox and UnknownALT out of it (split tunneling).": "似乎开启了 VPN，而 Roblox 更常拒绝 VPN 地址。请关闭 VPN 再试，或将 Roblox 和 UnknownALT 排除在 VPN 之外（分离隧道）。",
   "Idle reminders": "Idle reminders",

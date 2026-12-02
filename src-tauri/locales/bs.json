@@ -318,7 +318,6 @@
   "Idling": "Neaktivan",
   "Playing a Roblox game": "Igra Roblox igru",
   "Playing {game}": "Igra {game}",
-  "Managing Roblox alts": "Upravlja Roblox altovima",
   "That folder's name can't be used.": "Ime te mape se ne može koristiti.",
   "This data was saved by a newer UnknownALT. Install the newest UnknownALT to open it. Nothing was changed.": "Ove podatke je sačuvao noviji UnknownALT. Instalirajte najnoviji UnknownALT da ih otvorite. Ništa nije promijenjeno.",
   "That folder already has an UnknownALT database.": "Ta mapa već iman UnknownALT bazu podataka.",
@@ -405,26 +404,15 @@
     "one": "{version} ({n} datoteka ne odgovara ovoj verziji Robloxa)",
     "few": "{version} ({n} datoteke ne odgovaraju ovoj verziji Robloxa)"
   },
-  "{n} alts open": {
-    "one": "{n} alt otvoren",
-    "few": "{n} alta otvorena",
-    "other": "{n} altova otvoreno"
-  },
   "Running {n} alts": {
     "one": "Pokrenut {n} alt",
     "few": "Pokrenuta {n} alta",
     "other": "Pokrenuto {n} altova"
   },
-  "{n} alts · {games} games": {
-    "one": "{n} alt · igara: {games}",
-    "few": "{n} alta · igara: {games}",
-    "other": "{n} altova · igara: {games}"
-  },
   "**{name}**: the client closed; the cause is not confirmed.": "**{name}**: the client closed; the cause is not confirmed.",
   "**{name}**: restarted after the client closed.": "**{name}**: restarted after the client closed.",
   "Roblox has not finished starting. Open Smart Troubleshooter for checks. Its window was left running.": "Roblox has not finished starting. Open Smart Troubleshooter for checks. Its window was left running.",
   "Roblox has not finished starting. Open Smart Troubleshooter.": "Roblox has not finished starting. Open Smart Troubleshooter.",
-  "Links must start with https:// and have no spaces.": "Linkovi moraju počinjati s https:// i ne smiju imati razmake.",
   "Roblox wants human checks from several accounts in a row. Wait a few minutes.": "Roblox traži provjeru da ste čovjek od više računa zaredom. Sačekaj nekoliko minuta.",
   "A VPN seems to be on, and Roblox refuses VPN addresses more often. Try without it, or leave Roblox and UnknownALT out of it (split tunneling).": "Čini se da je VPN uključen, a Roblox češće odbija VPN adrese. Pokušaj bez njega ili izuzmi Roblox i UnknownALT iz njega (split tunneling).",
   "Idle reminders": "Idle reminders",

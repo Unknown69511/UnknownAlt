@@ -2,10 +2,7 @@ import "./discord.css";
 import { useId, useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, asError, type DiscordStatus } from "../../api";
-import type { DiscordRpc } from "../../bindings/DiscordRpc";
-import type { RpcActivity } from "../../bindings/RpcActivity";
-import { qk, useSetSettings, useSettings } from "../../data";
-import { Icon, Logo } from "../../ui/Icon";
+import { qk } from "../../data";
 import { t, type Key } from "../../i18n";
 import { Disclosure, Skeleton } from "../../ui/Bits";
 import { Button } from "../../ui/Button";
@@ -173,85 +170,7 @@ function WebhookRow() {
   );
 }
 
-const AS: Record<RpcActivity, Key> = { playing: "discord.rpc.asPlaying", watching: "discord.rpc.asWatching", listening: "discord.rpc.asListening", competing: "discord.rpc.asCompeting" };
-
-/** Preview the saved settings and refresh when settings or clients change. */
-function RpcPreviewRow() {
-  const p = useQuery({ queryKey: qk.rpcPreview, queryFn: api.rpcPreview, staleTime: 0 }).data;
-  const member = p && (p.statusText === "details" ? p.details : p.statusText === "state" ? (p.state ?? p.details) : t(AS[p.activity]));
-  return (
-    <SettingRow
-      id="rpcPreview"
-      below={
-        p && (
-          <div className="dc-card well">
-            {!p.shown ? (
-              <p className="text-fg-2">{t("discord.rpc.previewHidden")}</p>
-            ) : (
-              <>
-                <p className="dc-card-verb text-xs"><Icon name="discord" size={14} />{t(AS[p.activity])}</p>
-                <div className="dc-card-body">
-                  {p.image && <RpcPicture src={p.image} text={p.imageText} />}
-                  <div className="min-w-0">
-                    <p className="font-medium">UnknownALT</p>
-                    <p className="truncate">{p.details}</p>
-                    {p.state && <p className="truncate">{p.state}</p>}
-                    {p.elapsed && <p className="text-fg-2 text-xs">{t("discord.rpc.elapsedSample")}</p>}
-                  </div>
-                </div>
-                <div className="flex flex-wrap gap-2">{p.buttons.map((label, index) => (
-                  <span key={index} className="dc-card-button">{label}</span>
-                ))}</div>
-                <p className="text-fg-2 text-xs">{t("discord.rpc.memberList", { text: member ?? "" })}</p>
-              </>
-            )}
-          </div>
-        )
-      }
-    />
-  );
-}
-
-/** The presence picture: the logo, a Roblox icon, or (the app's CSP loads no other host) a stand-in
- * naming the user's own link. */
-function RpcPicture({ src, text }: { src: string; text: string }) {
-  if (src === "unknownalt") return <span className="dc-card-img" title={text}><Logo /></span>;
-  if (/^https:\/\/[^/]*\.rbxcdn\.com\//.test(src)) return <img className="dc-card-img" src={src} alt="" title={text} referrerPolicy="no-referrer" />;
-  return <span className="dc-card-img dc-card-own" title={`${text}
-${src}`}><Icon name="globe" size={24} /></span>;
-}
-
-/** One click to a whole look; everything stays editable below. */
-function RpcLooksRow() {
-  const s = useSettings().data;
-  const set = useSetSettings();
-  if (!s) return <SettingRow id="rpcLooks" />;
-  const blank = { customDetails: "", customState: "", idleDetails: "", idleState: "" };
-  const looks: [Key, DiscordRpc][] = [
-    ["discord.rpc.lookDefault", { ...RPC_DEFAULT }],
-    ["discord.rpc.lookIdle", { ...s.discordRpc, ...blank, showGame: false, showCount: false, onlyInGame: false, image: "logo", statusText: "app", customDetails: t("discord.rpc.idlingWord") }],
-    ["discord.rpc.lookMinimal", { ...s.discordRpc, ...blank, showGame: false, showCount: false, showElapsed: false, showButtons: false, image: "logo", statusText: "app" }],
-  ];
-  return (
-    <SettingRow id="rpcLooks">
-      <div className="flex flex-wrap gap-2">
-        {looks.map(([label, discordRpc]) => (
-          <Button key={label} size="md" onClick={() => set.mutate({ discordRpc })}>
-            {t(label)}
-          </Button>
-        ))}
-      </div>
-    </SettingRow>
-  );
-}
-
-const RPC_DEFAULT: DiscordRpc = {
-  showGame: true, showCount: true, showElapsed: true, showButtons: true, customDetails: "Managing ALTS", customState: "On an Adventure",
-  activity: "competing", statusText: "app", image: "logo", imageUrl: "", imageText: "", idleDetails: "", idleState: "", onlyInGame: false,
-  button1Label: "", button1Url: "", button2Label: "", button2Url: "",
-};
-
-const RENDERERS: RowRenderers = { webhook: WebhookRow, rpcPreview: RpcPreviewRow, rpcLooks: RpcLooksRow };
+const RENDERERS: RowRenderers = { webhook: WebhookRow };
 
 /** Discord: the status on your profile, and alerts to a channel through a webhook (kept in the vault). */
 export function DiscordView() {

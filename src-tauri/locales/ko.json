@@ -318,7 +318,6 @@
   "Idling": "대기 중",
   "Playing a Roblox game": "Roblox 게임 플레이 중",
   "Playing {game}": "{game} 플레이 중",
-  "Managing Roblox alts": "Roblox 부계정 관리 중",
   "That folder's name can't be used.": "그 폴더 이름은 쓸 수 없어요.",
   "This data was saved by a newer UnknownALT. Install the newest UnknownALT to open it. Nothing was changed.": "이 데이터는 더 새로운 UnknownALT에서 저장됐어요. 열려면 최신 UnknownALT를 설치하세요. 변경된 것은 없어요.",
   "That folder already has an UnknownALT database.": "그 폴더에는 이미 UnknownALT 데이터베이스가 있어요.",
@@ -387,20 +386,13 @@
   "{version} ({n} files didn't match this Roblox version)": {
     "other": "{version} (파일 {n}개가 이 Roblox 버전과 일치하지 않음)"
   },
-  "{n} alts open": {
-    "other": "부계정 {n}개 실행 중"
-  },
   "Running {n} alts": {
     "other": "부계정 {n}개 실행 중"
-  },
-  "{n} alts · {games} games": {
-    "other": "부계정 {n}개 · 게임 {games}개"
   },
   "**{name}**: the client closed; the cause is not confirmed.": "**{name}**: the client closed; the cause is not confirmed.",
   "**{name}**: restarted after the client closed.": "**{name}**: restarted after the client closed.",
   "Roblox has not finished starting. Open Smart Troubleshooter for checks. Its window was left running.": "Roblox has not finished starting. Open Smart Troubleshooter for checks. Its window was left running.",
   "Roblox has not finished starting. Open Smart Troubleshooter.": "Roblox has not finished starting. Open Smart Troubleshooter.",
-  "Links must start with https:// and have no spaces.": "링크는 https://로 시작하고 공백이 없어야 해요.",
   "Roblox wants human checks from several accounts in a row. Wait a few minutes.": "Roblox가 여러 계정에 연달아 사람 확인을 요구해요. 몇 분 기다리세요.",
   "A VPN seems to be on, and Roblox refuses VPN addresses more often. Try without it, or leave Roblox and UnknownALT out of it (split tunneling).": "VPN이 켜져 있는 것 같습니다. Roblox는 VPN 주소를 더 자주 거부합니다. VPN 없이 시도하거나 Roblox와 UnknownALT를 VPN에서 제외하세요(스플릿 터널링).",
   "Idle reminders": "Idle reminders",

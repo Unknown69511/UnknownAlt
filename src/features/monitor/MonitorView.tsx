@@ -11,7 +11,7 @@ import { Icon } from "../../ui/Icon";
 import { Collapse, DUR, EASE_CSS, Num, prefersReducedMotion, RISE, riseIn, SPRING, STAGGER, TWEEN } from "../../ui/motion";
 import { StatusPill } from "../../ui/Status";
 import { friendly } from "../../ui/Toast";
-import { accountName, Avatar } from "../accounts/shared";
+import { accountName, Avatar, MainBadge } from "../accounts/shared";
 import { LimitsDialog } from "../dashboard/LimitsDialog";
 import { isRunning, STATE_TONE, STATES, uptime, useNow } from "../launch/Running";
 import { mb, NONE, one, pct } from "./format";
@@ -307,6 +307,7 @@ function ClientTable({ running, byInst, hist, accounts, onLimits }: {
                 <td className="mon-acc">
                   <span className="mon-who">
                     {a ? <Avatar account={a} size={20} /> : <span className="w-5 h-5 flex-none" />}
+                    {a?.main && <MainBadge />}
                     <span className="truncate" data-tip={`${name} · ${pid}`}>
                       {name}
                       <span className="sr-only"> {pid}</span>

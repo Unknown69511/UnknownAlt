@@ -318,7 +318,6 @@
   "Idling": "ว่างอยู่",
   "Playing a Roblox game": "กำลังเล่นเกม Roblox",
   "Playing {game}": "กำลังเล่น {game}",
-  "Managing Roblox alts": "กำลังจัดการบัญชีรอง Roblox",
   "That folder's name can't be used.": "ใช้ชื่อโฟลเดอร์นั้นไม่ได้",
   "This data was saved by a newer UnknownALT. Install the newest UnknownALT to open it. Nothing was changed.": "ข้อมูลนี้ถูกบันทึกโดย UnknownALT เวอร์ชันใหม่กว่า ติดตั้ง UnknownALT เวอร์ชันล่าสุดเพื่อเปิดข้อมูล ไม่มีอะไรถูกเปลี่ยนแปลง",
   "That folder already has an UnknownALT database.": "โฟลเดอร์นั้นมีฐานข้อมูล UnknownALT อยู่แล้ว",
@@ -387,20 +386,13 @@
   "{version} ({n} files didn't match this Roblox version)": {
     "other": "{version} ({n} ไฟล์ไม่ตรงกับ Roblox เวอร์ชันนี้)"
   },
-  "{n} alts open": {
-    "other": "เปิดบัญชีรอง {n} บัญชี"
-  },
   "Running {n} alts": {
     "other": "กำลังรันบัญชีรอง {n} บัญชี"
-  },
-  "{n} alts · {games} games": {
-    "other": "บัญชีรอง {n} · {games} เกม"
   },
   "**{name}**: the client closed; the cause is not confirmed.": "**{name}**: the client closed; the cause is not confirmed.",
   "**{name}**: restarted after the client closed.": "**{name}**: restarted after the client closed.",
   "Roblox has not finished starting. Open Smart Troubleshooter for checks. Its window was left running.": "Roblox has not finished starting. Open Smart Troubleshooter for checks. Its window was left running.",
   "Roblox has not finished starting. Open Smart Troubleshooter.": "Roblox has not finished starting. Open Smart Troubleshooter.",
-  "Links must start with https:// and have no spaces.": "ลิงก์ต้องขึ้นต้นด้วย https:// และไม่มีช่องว่าง",
   "Roblox wants human checks from several accounts in a row. Wait a few minutes.": "Roblox ต้องการตรวจสอบว่าเป็นมนุษย์จากหลายบัญชีติดต่อกัน รอสักครู่หนึ่ง",
   "A VPN seems to be on, and Roblox refuses VPN addresses more often. Try without it, or leave Roblox and UnknownALT out of it (split tunneling).": "ดูเหมือนว่า VPN เปิดอยู่ และ Roblox ปฏิเสธที่อยู่ VPN บ่อยกว่า ลองโดยไม่ใช้ VPN หรือยกเว้น Roblox และ UnknownALT ออกจาก VPN (split tunneling)",
   "Idle reminders": "Idle reminders",

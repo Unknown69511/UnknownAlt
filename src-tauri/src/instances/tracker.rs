@@ -623,6 +623,22 @@ impl Tracker {
         v
     }
 
+    /// Batch launches start in selection order. Keep the earliest eligible launch
+    /// when other games gain clients, and give a playing Main Account precedence.
+    pub(crate) fn discord_session(&self, main: Option<i64>) -> (usize, Option<(Option<i64>, i64)>) {
+        let entries = self.entries();
+        let alts = entries.iter()
+            .filter(|e| e.inst.state != InstanceState::Exited && Some(e.inst.account_id) != main)
+            .map(|e| e.inst.account_id)
+            .collect::<std::collections::HashSet<_>>()
+            .len();
+        let game = entries.iter()
+            .filter(|e| e.inst.state == InstanceState::InGame)
+            .min_by_key(|e| (Some(e.inst.account_id) != main, e.inst.started_at, e.inst.account_id))
+            .map(|e| (e.inst.place_id, e.in_game_at.unwrap_or(e.inst.started_at)));
+        (alts, game)
+    }
+
     pub fn get(&self, id: &str) -> Option<Instance> {
         self.entries().iter().find(|e| e.inst.id == id).map(|e| e.inst.clone())
     }
@@ -2224,6 +2240,31 @@ mod tests {
 
     fn target() -> LaunchTarget {
         LaunchTarget::Place { place_id: 1818, launch_data: None }
+    }
+
+    #[test]
+    fn discord_session_prefers_playing_main_then_launch_order_and_excludes_main_from_alt_count() {
+        let tracker = Tracker::new();
+        for (account_id, pid, start, place) in [(3, 200, 300, 30), (1, 400, 100, 10), (2, 800, 200, 20)] {
+            tracker.register(&LaunchInfo { account_id, place_id: Some(place), ..info(pid, start, false) }, target());
+        }
+        {
+            let mut entries = tracker.entries();
+            entries[0].inst.state = InstanceState::InGame;
+            entries[0].in_game_at = Some(650);
+            entries[1].inst.state = InstanceState::InGame;
+            entries[1].in_game_at = Some(900);
+        }
+        assert_eq!(tracker.discord_session(Some(2)), (2, Some((Some(10), 900))));
+        {
+            let mut entries = tracker.entries();
+            entries[2].inst.state = InstanceState::InGame;
+            entries[2].in_game_at = Some(1_200);
+        }
+        assert_eq!(tracker.discord_session(Some(2)), (2, Some((Some(20), 1_200))));
+        assert_eq!(tracker.discord_session(None), (3, Some((Some(10), 900))));
+        tracker.entries()[1].inst.state = InstanceState::Exited;
+        assert_eq!(tracker.discord_session(None), (2, Some((Some(20), 1_200))));
     }
 
     #[test]

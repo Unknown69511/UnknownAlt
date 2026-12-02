@@ -11,7 +11,7 @@ import { StatusDot, StatusPill } from "../../ui/Status";
 import { announce } from "../../ui/a11y";
 import { toastError } from "../../ui/Toast";
 import { DetailOverrides } from "../accounts/DetailOverrides";
-import { accountName, Avatar } from "../accounts/shared";
+import { accountName, Avatar, MainBadge } from "../accounts/shared";
 import { AccountPicker } from "../launch/AccountPicker";
 import { FavouritesRow } from "../launch/Favourites";
 import { LaunchButton } from "../launch/LaunchButton";
@@ -101,7 +101,7 @@ function TabBody({ tab, account: a, accounts, instances, status, block, why, onD
         <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
           <Avatar account={a} size={40} />
           <div className="flex-[1_1_160px] min-w-0 flex flex-col">
-            <h2 id="home-tab-where" className="section-title truncate">{name}</h2>
+            <div className="flex items-center gap-2 min-w-0"><h2 id="home-tab-where" className="section-title truncate">{name}</h2>{a.main && <MainBadge />}</div>
             <span className="text-[13px] text-fg-2 truncate">@{a.username}</span>
           </div>
           {inst && (
@@ -292,6 +292,7 @@ export function AccountTabs({ accounts, home, onAdd, children }: { accounts: Acc
                     >
                       <LaunchMark inst={liveOf(id)} status={status} />
                       <span className="truncate">{name}</span>
+                      {a.main && <MainBadge />}
                       <ReadyRing on={ready.includes(tab)} />
                     </button>
                     {/* Out of the Tab order, as the tabs are one stop: Delete closes from the keyboard. */}

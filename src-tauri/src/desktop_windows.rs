@@ -977,7 +977,6 @@ fn main() {
             commands::layout_preview,
             commands::layout_preview_stop,
             commands::monitors,
-            commands::rpc_preview,
             commands::bandwidth_status,
             commands::bandwidth_apply,
             commands::multi_instance_status,

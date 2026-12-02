@@ -15,6 +15,7 @@ import { Collapse, Morph, SPRING, Swap, TWEEN } from "../../ui/motion";
 import { RANGES } from "../../ui/ranges";
 import { toastError } from "../../ui/Toast";
 import { accountName, Avatar } from "../accounts/shared";
+import { MainAccountSection } from "../accounts/MainAccountSection";
 import { AccountPicker } from "./AccountPicker";
 import { FavouriteDialog, FavouritesRow } from "./Favourites";
 import { RecentGames } from "./RecentGames";
@@ -273,6 +274,7 @@ export function LaunchView({ accounts, picked, setPicked, sameServer, setSameSer
     <main className="scroll flex-1 min-w-0 page pb-0">
       <div ref={root} className="play" data-wide={wide || undefined}>
         <h1 className="page-title">{t("app.nav.launch")}</h1>
+        <MainAccountSection accounts={accounts} onAdd={onAdd} />
         <div className="play-grid">
           <section aria-labelledby="play-who" className="panel play-col play-who">
             <div className="play-head">

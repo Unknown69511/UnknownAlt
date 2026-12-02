@@ -110,7 +110,7 @@ function Root() {
         for (const queryKey of [qk.accounts, qk.groups, qk.vault]) qc.invalidateQueries({ queryKey });
       }),
       events.onInstancesChanged(() => {
-        for (const queryKey of [qk.instances, qk.rpcPreview, qk.multi, qk.crashes, ["serverHistory"]]) qc.invalidateQueries({ queryKey });
+        for (const queryKey of [qk.instances, qk.multi, qk.crashes, ["serverHistory"]]) qc.invalidateQueries({ queryKey });
       }),
       events.onBulkProgress((p) => {
         void qc.cancelQueries({ queryKey: qk.bulk }, { revert: false, silent: true });
@@ -121,7 +121,6 @@ function Root() {
       events.onAppUpdate((u) => qc.setQueryData(qk.appUpdate, u)),
       events.onSettingsChanged(() => {
         void qc.invalidateQueries({ queryKey: qk.settings });
-        void qc.invalidateQueries({ queryKey: qk.rpcPreview });
       }),
       events.onPlayAgain(() => playAllAgain(qc)),
       events.onCloseAsk(() => setCloseAsk(true)),

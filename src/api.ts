@@ -75,7 +75,6 @@ import type { RobloxLauncher } from "./bindings/RobloxLauncher";
 import type { ServerOrder } from "./bindings/ServerOrder";
 import type { ServerPage } from "./bindings/ServerPage";
 import type { MonitorInfo } from "./bindings/MonitorInfo";
-import type { RpcPreview } from "./bindings/RpcPreview";
 import type { Settings } from "./bindings/Settings";
 import type { SettingsPatch } from "./bindings/SettingsPatch";
 import type { PlaytimeDay } from "./bindings/PlaytimeDay";
@@ -286,7 +285,6 @@ export const api = {
   /** Takes the layout preview off the screen before its time. */
   layoutPreviewStop: () => invoke<void>("layout_preview_stop"),
   monitors: () => invoke<MonitorInfo[]>("monitors"),
-  rpcPreview: () => invoke<RpcPreview>("rpc_preview"),
   /** CPU, memory and IO of each running client (sampled at most every 2 s). */
   instancesMetrics:() => invoke<ClientMetrics[]>("instances_metrics"),
   /** How busy the whole PC is (sampled at most every 2 s); null if Windows doesn't say. */

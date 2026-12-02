@@ -9,6 +9,7 @@ import { Button } from "../../ui/Button";
 import { DUR, riseIn, STAGGER, staggerDelay, Swap, useFlip, useFreshItems } from "../../ui/motion";
 import { friendly, toastError } from "../../ui/Toast";
 import { Counted } from "../accounts/AccountsToolbar";
+import { MainAccountSection } from "../accounts/MainAccountSection";
 import { isRunning, useNow } from "../launch/Running";
 import { AccountTabs } from "./AccountTabs";
 import { cardFlex, ClientCard, clientName, type GripProps } from "./ClientCard";
@@ -288,6 +289,7 @@ export function DashboardView({ accounts, home, onAdd, onImport, onAccounts, onP
 }) {
   return (
     <main className="scroll flex-1 min-w-0 page flex flex-col gap-6">
+      <MainAccountSection accounts={accounts} onAdd={onAdd} />
       <AccountTabs accounts={accounts} home={home} onAdd={onAdd}>
         {(extra) => <Overview accounts={accounts} home={home} extra={extra} onAdd={onAdd} onImport={onImport} onAccounts={onAccounts} onPickFavourite={onPickFavourite} />}
       </AccountTabs>

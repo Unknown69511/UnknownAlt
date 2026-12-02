@@ -318,7 +318,6 @@
   "Idling": "Inaktiv",
   "Playing a Roblox game": "Spelar ett Roblox-spel",
   "Playing {game}": "Spelar {game}",
-  "Managing Roblox alts": "Hanterar Roblox-alts",
   "That folder's name can't be used.": "Mappens namn kan inte användas.",
   "This data was saved by a newer UnknownALT. Install the newest UnknownALT to open it. Nothing was changed.": "De här uppgifterna sparades av en nyare UnknownALT. Installera den senaste UnknownALT för att öppna dem. Inget har ändrats.",
   "That folder already has an UnknownALT database.": "Mappen har redan en UnknownAlt-databas.",
@@ -396,23 +395,14 @@
     "other": "{version} ({n} filer matchade inte den här Roblox-versionen)",
     "one": "{version} ({n} fil matchade inte den här Roblox-versionen)"
   },
-  "{n} alts open": {
-    "one": "{n} alt öppen",
-    "other": "{n} alts öppna"
-  },
   "Running {n} alts": {
     "one": "Kör {n} alt",
     "other": "Kör {n} alts"
-  },
-  "{n} alts · {games} games": {
-    "one": "{n} alt · {games} spel",
-    "other": "{n} alts · {games} spel"
   },
   "**{name}**: the client closed; the cause is not confirmed.": "**{name}**: the client closed; the cause is not confirmed.",
   "**{name}**: restarted after the client closed.": "**{name}**: restarted after the client closed.",
   "Roblox has not finished starting. Open Smart Troubleshooter for checks. Its window was left running.": "Roblox has not finished starting. Open Smart Troubleshooter for checks. Its window was left running.",
   "Roblox has not finished starting. Open Smart Troubleshooter.": "Roblox has not finished starting. Open Smart Troubleshooter.",
-  "Links must start with https:// and have no spaces.": "Länkar måste börja med https:// och får inte innehålla mellanslag.",
   "Roblox wants human checks from several accounts in a row. Wait a few minutes.": "Roblox vill ha en mänsklig kontroll från flera konton i rad. Vänta några minuter.",
   "A VPN seems to be on, and Roblox refuses VPN addresses more often. Try without it, or leave Roblox and UnknownALT out of it (split tunneling).": "Det verkar som att en VPN är på, och Roblox nekar VPN-adresser oftare. Försök utan den, eller undanta Roblox och UnknownALT från den (delad tunnel).",
   "Idle reminders": "Idle reminders",

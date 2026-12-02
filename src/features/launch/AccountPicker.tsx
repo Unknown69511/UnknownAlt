@@ -297,6 +297,7 @@ function Chips({ accounts, picked, onPicked, label }: Picks) {
             >
               <span aria-hidden="true" className="w-2 h-2 rounded-full flex-none" style={{ background: avatarColor(a) }} />
               <span className="truncate">{accountName(a)}</span>
+              {a.main && <MainBadge />}
               {playing && <span className="font-normal">· {t("play.already")}</span>}
             </button>
           );
@@ -368,6 +369,7 @@ function Menu({ accounts, label, onPick, onAdd }: { accounts: AccountSummary[]; 
           >
             <Avatar account={a} size={24} />
             <span className="flex-1 min-w-0 truncate">{accountName(a)}</span>
+            {a.main && <MainBadge />}
             {a.status !== "valid" && (
               <span className="flex min-w-0 text-xs">
                 <Status status={a.status} />
@@ -402,6 +404,7 @@ function List({ accounts, picked, onPicked, label }: Picks) {
             <input type="checkbox" className="cb" checked={has.has(a.id)} onChange={() => onPicked(has.has(a.id) ? picked.filter((id) => id !== a.id) : [...picked, a.id])} />
             <Avatar account={a} size={20} />
             <span className="flex-1 min-w-0 truncate">{accountName(a)}</span>
+            {a.main && <MainBadge />}
             <span className="flex justify-end min-w-0 max-w-[45%] text-xs">
               <Status status={a.status} />
             </span>

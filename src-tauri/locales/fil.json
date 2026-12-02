@@ -318,7 +318,6 @@
   "Idling": "Idle",
   "Playing a Roblox game": "Naglalaro ng Roblox game",
   "Playing {game}": "Naglalaro ng {game}",
-  "Managing Roblox alts": "Nagma-manage ng Roblox alts",
   "That folder's name can't be used.": "Hindi magagamit ang pangalan ng folder na iyon.",
   "This data was saved by a newer UnknownALT. Install the newest UnknownALT to open it. Nothing was changed.": "Na-save ang data na ito ng mas bagong UnknownALT. I-install ang pinakabagong UnknownALT para mabuksan ito. Walang binago.",
   "That folder already has an UnknownALT database.": "May UnknownALT database na ang folder na iyon.",
@@ -396,23 +395,14 @@
     "one": "{version} ({n} file ang hindi tumugma sa bersyong ito ng Roblox)",
     "other": "{version} ({n} mga file ang hindi tumugma sa bersyong ito ng Roblox)"
   },
-  "{n} alts open": {
-    "one": "{n} alt ang bukas",
-    "other": "{n} alts ang bukas"
-  },
   "Running {n} alts": {
     "one": "Nagpapatakbo ng {n} alt",
     "other": "Nagpapatakbo ng {n} alts"
-  },
-  "{n} alts · {games} games": {
-    "one": "{n} alt · {games} laro",
-    "other": "{n} alts · {games} laro"
   },
   "**{name}**: the client closed; the cause is not confirmed.": "**{name}**: the client closed; the cause is not confirmed.",
   "**{name}**: restarted after the client closed.": "**{name}**: restarted after the client closed.",
   "Roblox has not finished starting. Open Smart Troubleshooter for checks. Its window was left running.": "Roblox has not finished starting. Open Smart Troubleshooter for checks. Its window was left running.",
   "Roblox has not finished starting. Open Smart Troubleshooter.": "Roblox has not finished starting. Open Smart Troubleshooter.",
-  "Links must start with https:// and have no spaces.": "Dapat magsimula sa https:// ang mga link at walang espasyo.",
   "Roblox wants human checks from several accounts in a row. Wait a few minutes.": "Humihingi ang Roblox ng human check sa ilang account nang sunod-sunod. Maghintay ng ilang minuto.",
   "A VPN seems to be on, and Roblox refuses VPN addresses more often. Try without it, or leave Roblox and UnknownALT out of it (split tunneling).": "Mukhang naka-on ang VPN, at mas madalas tanggihan ng Roblox ang mga VPN address. Subukan nang wala ito, o ialis ang Roblox at UnknownALT dito (split tunneling).",
   "Idle reminders": "Idle reminders",

@@ -318,7 +318,6 @@
   "Idling": "خامل",
   "Playing a Roblox game": "يلعب لعبة Roblox",
   "Playing {game}": "يلعب {game}",
-  "Managing Roblox alts": "إدارة حسابات Roblox الثانوية",
   "That folder's name can't be used.": "لا يمكن استخدام اسم هذا المجلد.",
   "This data was saved by a newer UnknownALT. Install the newest UnknownALT to open it. Nothing was changed.": "هذه البيانات حفظها إصدار أحدث من UnknownALT. ثبّت أحدث إصدار من UnknownALT لفتحها. لم يتغير أي شيء.",
   "That folder already has an UnknownALT database.": "يحتوي هذا المجلد بالفعل على قاعدة بيانات UnknownAlt.",
@@ -432,14 +431,6 @@
     "many": "{version} ({n} ملفاً لم يطابق هذا الإصدار من Roblox)",
     "other": "{version} ({n} ملفات لم تطابق هذا الإصدار من Roblox)"
   },
-  "{n} alts open": {
-    "zero": "لا حسابات ثانوية مفتوحة",
-    "one": "حساب ثانوي واحد مفتوح",
-    "two": "حسابان ثانويان مفتوحان",
-    "few": "{n} حسابات ثانوية مفتوحة",
-    "many": "{n} حسابًا ثانويًا مفتوحًا",
-    "other": "{n} حساب ثانوي مفتوح"
-  },
   "Running {n} alts": {
     "zero": "لا حسابات ثانوية قيد التشغيل",
     "one": "تشغيل حساب ثانوي واحد",
@@ -448,19 +439,10 @@
     "many": "تشغيل {n} حسابًا ثانويًا",
     "other": "تشغيل {n} حساب ثانوي"
   },
-  "{n} alts · {games} games": {
-    "zero": "لا حسابات ثانوية · {games} ألعاب",
-    "one": "حساب ثانوي واحد · {games} ألعاب",
-    "two": "حسابان ثانويان · {games} ألعاب",
-    "few": "{n} حسابات ثانوية · {games} ألعاب",
-    "many": "{n} حسابًا ثانويًا · {games} ألعاب",
-    "other": "{n} حساب ثانوي · {games} ألعاب"
-  },
   "**{name}**: the client closed; the cause is not confirmed.": "**{name}**: the client closed; the cause is not confirmed.",
   "**{name}**: restarted after the client closed.": "**{name}**: restarted after the client closed.",
   "Roblox has not finished starting. Open Smart Troubleshooter for checks. Its window was left running.": "Roblox has not finished starting. Open Smart Troubleshooter for checks. Its window was left running.",
   "Roblox has not finished starting. Open Smart Troubleshooter.": "Roblox has not finished starting. Open Smart Troubleshooter.",
-  "Links must start with https:// and have no spaces.": "يجب أن تبدأ الروابط بـ https:// وألا تحتوي على مسافات.",
   "Roblox wants human checks from several accounts in a row. Wait a few minutes.": "يطلب Roblox التحقق البشري من عدة حسابات متتالية. انتظر بضع دقائق.",
   "A VPN seems to be on, and Roblox refuses VPN addresses more often. Try without it, or leave Roblox and UnknownALT out of it (split tunneling).": "يبدو أن شبكة VPN قيد التشغيل، وRoblox يرفض عناوين VPN أكثر من غيرها. جرّب بدونها، أو استثنِ Roblox وUnknownALT منها (تقسيم الأنفاق).",
   "Idle reminders": "Idle reminders",

@@ -8,7 +8,7 @@ import { IconButton } from "../../ui/Button";
 import { Input } from "../../ui/Field";
 import { Icon } from "../../ui/Icon";
 import { lid, Num, SPRING, STAGGER, useFlip } from "../../ui/motion";
-import { accountName, Avatar } from "../accounts/shared";
+import { accountName, Avatar, MainBadge } from "../accounts/shared";
 import { useLaunchActivity } from "../launch/launchQueue";
 import { isLive, STATES } from "../launch/Running";
 import { LaunchMark, ReadyRing } from "./AccountTabs";
@@ -68,7 +68,7 @@ const RailRow = memo(function RailRow({ id, account: a, open, state, status, rea
           </span>
         </span>
         <span className="flex-1 min-w-0 flex flex-col">
-          <span className="truncate">{name}</span>
+          <span className="flex items-center gap-1.5 min-w-0"><span className="truncate">{name}</span>{a.main && <MainBadge />}</span>
           {!compact && (
             <span className="truncate text-xs font-normal text-fg-3">
               {busy ? t(status === "queued" ? "dashboard.tabs.queued" : "launch.launching") : state ? STATES[state][0] : status === "failed" ? t("dashboard.tabs.failed") : `@${a.username}`}

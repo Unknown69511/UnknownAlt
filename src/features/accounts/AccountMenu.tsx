@@ -6,6 +6,7 @@ import { t } from "../../i18n";
 import { ContextMenu, MenuCheckItem, MenuItem, MenuLabel, MenuSeparator } from "../../ui/Popover";
 import { toastError } from "../../ui/Toast";
 import { clip } from "./DetailOverview";
+import { MainAccountMenuItem } from "./MainAccountSection";
 import { accountName } from "./shared";
 
 /** Where an account's menu opens: at the pointer, or under its "…" button; focus goes back to `from`.
@@ -67,7 +68,7 @@ export function AccountMenu({ at, account: a, selection, byId, live, canLaunch, 
           <MenuSeparator />
           {/* With several ticked these two are above, for all of them; MAIN is one account's. */}
           {!many && <MenuCheckItem checked={a.favourite} onChange={(favourite) => save({ favourite })}>{t("accounts.detail.favourite")}</MenuCheckItem>}
-          <MenuCheckItem checked={a.main} onChange={(main) => save({ main })}>{t("accounts.detail.main")}</MenuCheckItem>
+          <MainAccountMenuItem account={a} />
           {!many && <MenuCheckItem checked={!a.allowDisconnect} onChange={(back) => save({ allowDisconnect: !back })}>{t("accounts.detail.bringBack")}</MenuCheckItem>}
           {!many && (
             <>

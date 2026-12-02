@@ -6,6 +6,7 @@ import { ContextMenu, MenuCheckItem, MenuItem, MenuLabel, MenuSeparator } from "
 import { toast, toastError } from "../../ui/Toast";
 import { launchOne, useLaunchStep } from "../launch/launchQueue";
 import { copyUnknownAltLink } from "../launch/target";
+import { MainAccountMenuItem } from "../accounts/MainAccountSection";
 import { mb } from "../monitor/format";
 
 const CAPS = [0, 50, 25, 10, 5];
@@ -64,6 +65,7 @@ export function ClientMenu({ at, account, onClose, afkOn, closing, onLimits, onC
             <MenuItem icon="play" disabled={step !== null} onSelect={() => void launchOne(account, i.target, i.fpsCap)}>{step ?? t("home.playAgain")}</MenuItem>
           )}
           <MenuItem icon="eye" onSelect={() => void show("focus")}>{t("home.show")}</MenuItem>
+          {account && <MainAccountMenuItem account={account} />}
           {at.hidden ? (
             <MenuItem icon="external" onSelect={() => void show("restore")}>{t("dashboard.restore")}</MenuItem>
           ) : (

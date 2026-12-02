@@ -64,7 +64,6 @@ pub struct FavouriteRow {
 const PUBLIC_GUARD_OFF_ONCE: &str = "public_guard_default_v2";
 /// Set once `Db::background_cover_once` has run.
 const BACKGROUND_COVER_ONCE: &str = "background_cover_v2";
-const DISCORD_RPC_DEFAULTS_ONCE: &str = "discord_rpc_defaults_1_2_20";
 const MAX_ALIAS: usize = 64;
 const MAX_NOTES: usize = 2000;
 const MAX_GROUP_NAME: usize = 40;
@@ -147,7 +146,6 @@ impl Db {
         let db = Db { conn: Mutex::new(conn), settings_change: Mutex::new(()), file };
         db.public_guard_off_once()?;
         db.background_cover_once()?;
-        db.discord_rpc_defaults_once()?;
         Ok(db)
     }
 
@@ -181,29 +179,6 @@ impl Db {
             self.save_settings(&s)?;
         }
         self.set_setting_value(BACKGROUND_COVER_ONCE, Some("1"))
-    }
-
-    /// Upgrade the previous default activity and automatic lines without replacing custom text,
-    /// artwork, button URLs, or other settings. Later choices stay even if they use the old values.
-    fn discord_rpc_defaults_once(&self) -> Result<()> {
-        if self.setting_value(DISCORD_RPC_DEFAULTS_ONCE)?.is_some() {
-            return Ok(());
-        }
-        if let Some(mut settings) = self.setting_value("settings")?
-            .and_then(|json| serde_json::from_str::<serde_json::Value>(&json).ok())
-            && let Some(rpc) = settings.get_mut("discordRpc").and_then(serde_json::Value::as_object_mut)
-            && rpc.get("activity").and_then(serde_json::Value::as_str) == Some("playing")
-            && rpc.get("customDetails").and_then(serde_json::Value::as_str) == Some("")
-            && rpc.get("customState").and_then(serde_json::Value::as_str) == Some("")
-        {
-            let defaults = serde_json::to_value(crate::model::DiscordRpc::default())
-                .map_err(|e| AppError::Internal(e.to_string()))?;
-            for field in ["activity", "customDetails", "customState"] {
-                rpc.insert(field.into(), defaults[field].clone());
-            }
-            self.set_setting_value("settings", Some(&settings.to_string()))?;
-        }
-        self.set_setting_value(DISCORD_RPC_DEFAULTS_ONCE, Some("1"))
     }
 
     /// A consistent copy of the open database, written to `path` (compacted: no freed pages
@@ -327,6 +302,10 @@ impl Db {
     }
 
     /// `NotFound` if missing.
+    pub fn main_account_id(&self) -> Result<Option<i64>> {
+        Ok(self.conn().query_row("SELECT id FROM accounts WHERE is_main = 1 LIMIT 1", [], |r| r.get(0)).optional()?)
+    }
+
     pub fn account(&self, id: i64) -> Result<AccountSummary> {
         Ok(self.conn().query_row(&format!("{ACCOUNT_SELECT} WHERE a.id = ?1"), [id], account_row)?)
     }
@@ -1735,34 +1714,6 @@ mod tests {
         let raw: String = db.conn().query_row("SELECT value FROM settings WHERE key = 'settings'", [], |r| r.get(0)).unwrap();
         assert!(raw.contains("parkMinimized"));
         assert_eq!(db.settings().unwrap().auto_lock_minutes, 3);
-    }
-
-    #[test]
-    fn discord_rpc_upgrade_replaces_old_defaults_once() {
-        let db = Db::open_in_memory().unwrap();
-        let old = r#"{"autoLockMinutes":3,"discordRpc":{"activity":"playing","customDetails":"","customState":"","showElapsed":false,"button1Label":"My site","button1Url":"https://example.com"}}"#;
-        db.set_setting_value("settings", Some(old)).unwrap();
-        db.set_setting_value(DISCORD_RPC_DEFAULTS_ONCE, None).unwrap();
-        db.discord_rpc_defaults_once().unwrap();
-        let updated = db.settings().unwrap();
-        let defaults = crate::model::DiscordRpc::default();
-        assert_eq!(updated.auto_lock_minutes, 3);
-        assert_eq!(updated.discord_rpc.activity, defaults.activity);
-        assert_eq!(updated.discord_rpc.custom_details, defaults.custom_details);
-        assert_eq!(updated.discord_rpc.custom_state, defaults.custom_state);
-        assert!(!updated.discord_rpc.show_elapsed);
-        assert_eq!(updated.discord_rpc.button1_label, "My site");
-        assert_eq!(updated.discord_rpc.button1_url, "https://example.com");
-
-        db.set_setting_value("settings", Some(old)).unwrap();
-        db.discord_rpc_defaults_once().unwrap();
-        assert_eq!(db.setting_value("settings").unwrap().as_deref(), Some(old));
-
-        let custom = old.replace("\"customDetails\":\"\"", "\"customDetails\":\"Custom\"");
-        db.set_setting_value("settings", Some(&custom)).unwrap();
-        db.set_setting_value(DISCORD_RPC_DEFAULTS_ONCE, None).unwrap();
-        db.discord_rpc_defaults_once().unwrap();
-        assert_eq!(db.setting_value("settings").unwrap().as_deref(), Some(custom.as_str()));
     }
 
     #[test]
