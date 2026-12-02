@@ -935,6 +935,7 @@ mod tests {
             sign_in_problem: false,
             micro_size: None,
             applied_limits: crate::model::Limits::default(),
+            main_game: None,
             held: false,
             launch_stalled: false,
         }

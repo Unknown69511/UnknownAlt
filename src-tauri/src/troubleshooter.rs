@@ -592,7 +592,7 @@ mod tests {
         use crate::{instances::Tracker, model::{LaunchInfo, LaunchTarget}};
         let info = LaunchInfo {
             account_id: 1, pid: 100, browser_tracker_id: 42, place_id: Some(44),
-            started_at: 5, via_bootstrapper: false, warning: None, fps_cap: None, pid_start: None,
+            started_at: 5, via_bootstrapper: false, warning: None, fps_cap: None, pid_start: None, main_game: None,
         };
         let mut before = Tracker::new().register(&info, LaunchTarget::Place { place_id: 44, launch_data: None });
         before.state = InstanceState::Disconnected;

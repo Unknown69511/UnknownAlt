@@ -164,9 +164,16 @@ pub async fn launch(s: &App, account_id: i64, target: &LaunchTarget, fps_cap: Op
     // Before any cookie call: no ticket is fetched when Roblox isn't installed or the arguments
     // are refused.
     let (exe, production, self_updates) = update::launch_client(s).await?;
+    if s.tracker.any_running() && (!production || self_updates || exe.bootstrapper) {
+        return Err(AppError::Busy("This Roblox build might restart open clients. The launch was held to protect the running game.".into()));
+    }
     let args = args_for(s, account_id)?;
     let (join, warning) = resolve(&s.api, account_id, &cookie, target).await?;
     let (join, warning) = through_start_place(&s.api, account_id, &cookie, join, warning).await;
+    let owner = s.db.account(account_id)?;
+    let game = if owner.main {
+        crate::main_play::for_join(s, account_id, owner.user_id, &join, &cookie).await.map(std::sync::Arc::new)
+    } else { None };
     // After everything that can refuse the launch, so a refused one builds no copy.
     // Up to a few seconds of file work (a plain copy where links fail): off the async workers.
     let (exe, mods_skipped) = tokio::task::block_in_place(|| crate::mods::runtime::prepare(s, exe, self_updates));
@@ -176,10 +183,10 @@ pub async fn launch(s: &App, account_id: i64, target: &LaunchTarget, fps_cap: Op
         (Some(w), Some(m)) => Some(format!("{w} {}", tr!("Modpacks weren't applied: {why}", why = m))),
     };
     loop {
-    crate::management::wait(s, admission_epoch, cancelled).await?;
+    crate::management::wait(s, account_id, admission_epoch, cancelled).await?;
     let ticket = s.api.launch_ticket(account_id, || account_cookie(s, account_id)).await?;
     let admitted_at = std::time::Instant::now();
-    let waited = crate::management::wait(s, admission_epoch, cancelled).await?;
+    let waited = crate::management::wait(s, account_id, admission_epoch, cancelled).await?;
     if waited && admitted_at.elapsed() > std::time::Duration::from_secs(1) {
         // A genuine queue hold can age both the assertion and the ticket.
         continue;
@@ -189,17 +196,24 @@ pub async fn launch(s: &App, account_id: i64, target: &LaunchTarget, fps_cap: Op
     let global = s.db.settings()?;
     // With its groups' defaults: the cap and Full quality may come from them.
     let account = s.db.effective(account_id)?;
+    if account.main && batch_id.is_some() { return Err(AppError::Cancelled); }
+    let main = account.main.then(|| crate::main_mode::prefs(&s.db, account_id).map(|prefs| {
+        game.as_ref().map_or_else(|| prefs.tuning(), |p| p.tuning.clone())
+    })).transpose()?;
     // Its own performance profile's settings over the ones in Settings.
     let settings = crate::performance::overlay(&global, account.profile.as_ref());
     // The account's own cap, then its own profile's, then its groups': what is set on the account wins.
     let own_cap = s.db.account(account_id)?.fps_cap;
-    let fps = fps_cap.or(own_cap).or(account.profile.as_ref().and_then(|p| p.fps_cap)).or(account.fps_cap).unwrap_or(global.fps_cap);
-    let full_quality = account.full_quality;
-    let undo = client_settings::apply(&s.db, fps, settings.low_graphics && !full_quality);
-    let lighter = (settings.lighter_rendering && !full_quality).then_some(&settings.render_flags);
-    let custom = match settings.custom_flags_scope {
-        FlagScope::Global => &settings.custom_flags,
-        FlagScope::Account => &account.custom_flags,
+    let fps = main.as_ref().map_or_else(
+        || fps_cap.or(own_cap).or(account.profile.as_ref().and_then(|p| p.fps_cap)).or(account.fps_cap).unwrap_or(global.fps_cap),
+        |m| m.fps,
+    );
+    let graphics = main.as_ref().map_or_else(|| u8::from(settings.low_graphics && !account.full_quality), |m| m.graphics);
+    let undo = client_settings::apply(&s.db, fps, graphics);
+    let lighter = (main.is_none() && settings.lighter_rendering && !account.full_quality).then_some(&settings.render_flags);
+    let custom = match (account.main, settings.custom_flags_scope) {
+        (false, FlagScope::Global) => &settings.custom_flags,
+        _ => &account.custom_flags,
     };
     let set = flags::launch_set(lighter, custom);
     let flags = match (set.is_empty(), exe.bootstrapper) {
@@ -220,8 +234,13 @@ pub async fn launch(s: &App, account_id: i64, target: &LaunchTarget, fps_cap: Op
         }
     };
     let since = std::time::SystemTime::now();
-    let start = || client::start(&exe, &uri::player_uri(&ticket, started_at, &place, production), &args);
-    let Some(started) = s.management.start_if_admitted(admission_epoch, cancelled(), || {
+    let start = || {
+        crate::commands::check_client_sessions(s, account_id)?;
+        client::start(&exe, &uri::player_uri(&ticket, started_at, &place, production), &args)
+    };
+    let Some(started) = s.management.start_if_admitted(admission_epoch, cancelled(), |config| {
+        crate::management::protected_now(s, config, account_id)
+    }, || {
         match batch_id {
             Some(id) => s.bulk.start_account(id, account_id, start),
             None => start(),
@@ -264,7 +283,7 @@ pub async fn launch(s: &App, account_id: i64, target: &LaunchTarget, fps_cap: Op
         exe.bootstrapper,
         args.len(),
         crate::instances::process::roblox_processes().len(),
-        settings.lighter_rendering,
+        lighter.is_some(),
         custom.len(),
         account.full_quality,
     );
@@ -278,6 +297,7 @@ pub async fn launch(s: &App, account_id: i64, target: &LaunchTarget, fps_cap: Op
         warning,
         fps_cap,
         pid_start: Some(pid_start),
+        main_game: game.filter(|_| account.main),
     });
     }
 }
@@ -286,6 +306,7 @@ pub async fn launch(s: &App, account_id: i64, target: &LaunchTarget, fps_cap: Op
 /// Would `launch` get past Roblox now? Everything it asks for before starting a client, the login
 /// ticket too (unused, it just expires). For a relaunch, before the old client is closed for it.
 pub async fn launch_check(s: &App, account_id: i64, target: &LaunchTarget) -> Result<()> {
+    crate::commands::check_client_sessions(s, account_id)?;
     let cookie = account_cookie(s, account_id)?;
     client::find()?;
     args_for(s, account_id)?;

@@ -49,8 +49,6 @@
   "A window can be 16 to 7680 pixels wide and 16 to 4320 high.": "หน้าต่างกว้างได้ 16 ถึง 7680 พิกเซล และสูงได้ 16 ถึง 4320",
   "Pick Fit or Tiny to see where the windows go.": "เลือก พอดี หรือ จิ๋ว เพื่อดูว่าหน้าต่างจะไปอยู่ตรงไหน",
   "Pick accounts to see where their windows go.": "เลือกบัญชีเพื่อดูว่าหน้าต่างของบัญชีจะไปอยู่ตรงไหน",
-  "Turn on multi-instance first.": "เปิดหลายอินสแตนซ์ก่อน",
-  "A Roblox client that isn't in a game yet, or plays a Roblox user UnknownALT doesn't have, isn't shown in Overview.": "ไคลเอนต์ Roblox ที่ยังไม่ได้เข้าเกม หรือเล่นเป็นผู้ใช้ Roblox ที่ UnknownALT ไม่มี จะไม่แสดงในภาพรวม",
   "Windows wouldn't give UnknownALT {key}: another app probably uses it. Pick another.": "Windows ไม่ให้ UnknownALT ใช้ {key}: อาจมีแอปอื่นใช้อยู่ เลือกปุ่มอื่น",
   "\"{k}\" isn't a key combination, like Ctrl+Shift+F12.": "\"{k}\" ไม่ใช่ปุ่มผสม เช่น Ctrl+Shift+F12",
   "That client log is gone; Roblox deletes old logs.": "ล็อกไคลเอนต์นั้นหายไปแล้ว Roblox จะลบล็อกเก่า",

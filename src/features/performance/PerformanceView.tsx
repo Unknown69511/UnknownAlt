@@ -1,14 +1,12 @@
 import "./performance.css";
 import { useRef, useState } from "react";
-import { motion } from "motion/react";
 import type { Profile } from "../../api";
 import type { Limits } from "../../bindings/Limits";
 import { useAccounts, useSetSettings, useSettings } from "../../data";
-import { fmtNum, t, type Key } from "../../i18n";
+import { t, type Key } from "../../i18n";
 import { Button } from "../../ui/Button";
 import { NumberField, Segmented, Switch } from "../../ui/controls";
-import { Icon } from "../../ui/Icon";
-import { Collapse, Morph, SPRING, Swap, TWEEN } from "../../ui/motion";
+import { Collapse, Morph, Swap } from "../../ui/motion";
 import { StatusPill } from "../../ui/Status";
 import { fpsLabel, PREVIEW_FPS, usePreviewFps } from "../dashboard/previewFps";
 import { useJumpTarget } from "../settings/jump";
@@ -20,7 +18,8 @@ import { PERFORMANCE_ENTRIES } from "./entries";
 import { benchApplied, ForThisPc } from "./ForThisPc";
 import { FpsRow } from "./FpsControl";
 import { FlagsDialog } from "./FlagsDialog";
-import { FACTS_SHOWN, isApplied, named, ownCaps, PRESETS, type Preset } from "./presets";
+import { FACTS_SHOWN, isApplied, named, ownCaps, PRESETS } from "./presets";
+import { PerformanceCard } from "./PerformanceCard";
 import { ReviewDialog } from "./ReviewDialog";
 import { ShareRow } from "./ShareRow";
 
@@ -155,42 +154,6 @@ const GROUPS = (["performance.fineTune", "performance.section.cpuMemory", "perfo
   ids: PERFORMANCE_ENTRIES.filter((e) => "group" in e.place && e.place.group === group && !e.parent).map((e) => e.id),
 }));
 
-function PresetCard({ preset: p, active, onPick }: { preset: Preset; active: boolean; onPick: () => void }) {
-  const ref = useRef<HTMLButtonElement>(null);
-  useJumpTarget(p.id, ref);
-  const facts = p.facts();
-  const rest = facts.length - FACTS_SHOWN;
-  return (
-    <button ref={ref} type="button" className="btn preset" data-active={active || undefined} aria-haspopup="dialog" onClick={onPick}>
-      <span className="perf-preset-head">
-        <span className="section-title">
-          {t(p.label)}
-          {active && <span className="sr-only"> {t("performance.inUse")}</span>}
-        </span>
-        <span aria-hidden="true" className="tick tick-round">
-          {/* Applied, the check pops into its tile; it leaves faster. */}
-          <motion.span className="grid" initial={false} animate={active ? { scale: 1, opacity: 1 } : { scale: 0.4, opacity: 0 }} transition={active ? SPRING.snappy : TWEEN.exit}>
-            <Icon name="check" size={14} />
-          </motion.span>
-        </span>
-      </span>
-      <span className="text-fg-2">{t(p.tag)}</span>
-      <span className="perf-preset-facts">
-        {facts.slice(0, FACTS_SHOWN).map((f) => (
-          <span key={f}>{f}</span>
-        ))}
-        {rest > 0 && (
-          <>
-            {/* The rest are in the review. */}
-            <span aria-hidden="true" className="text-fg-3">+{fmtNum(rest)}</span>
-            <span className="sr-only">{facts.slice(FACTS_SHOWN).join(". ")}</span>
-          </>
-        )}
-      </span>
-    </button>
-  );
-}
-
 /** How hard UnknownAlt works this PC: a preset or this PC's own suggestions, each reviewed before it
  * applies, then every setting behind them, then a profile to share. */
 export function PerformanceView() {
@@ -230,7 +193,7 @@ export function PerformanceView() {
         <div className="perf-top">
           <section ref={presets} aria-label={t("performance.presets")} className="perf-presets">
             {PRESETS.map((p) => (
-              <PresetCard key={p.id} preset={p} active={p === active} onPick={() => open(p.profile)} />
+              <PerformanceCard key={p.id} jumpId={p.id} title={t(p.label)} description={t(p.tag)} facts={p.facts()} shown={FACTS_SHOWN} active={p === active} onPick={() => open(p.profile)} />
             ))}
           </section>
           <ForThisPc

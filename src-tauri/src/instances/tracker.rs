@@ -503,6 +503,7 @@ impl Tracker {
             throttled: false,
             micro: false,
             fps_cap: info.fps_cap,
+            main_game: info.main_game.clone(),
             relaunching: false,
             relaunch_problem: None,
             sign_in_problem: false,
@@ -1089,8 +1090,10 @@ impl Tracker {
 
     /// Close all: no relaunch still waiting goes ahead, and an ended client handed out but not yet
     /// picked up counts as closed by the user.
-    pub fn cancel_relaunches(&self) {
-        for e in self.entries().iter_mut() {
+    pub fn cancel_relaunches(&self) { self.cancel_relaunches_except(None); }
+
+    pub fn cancel_relaunches_except(&self, account: Option<i64>) {
+        for e in self.entries().iter_mut().filter(|e| Some(e.inst.account_id) != account) {
             e.stop_relaunch();
             e.closing |= e.inst.state == InstanceState::Exited;
         }
@@ -1214,10 +1217,15 @@ impl Tracker {
 
     /// Brings each running client's `throttled` to its last memory sample against `limit_mb`
     /// (`metrics::mem_throttled`; 0: off). The ids held, and whether any changed.
+    #[cfg(test)]
     pub fn throttle(&self, limit_mb: u32, priority: Option<i64>) -> (Vec<String>, bool) {
+        self.throttle_except(limit_mb, priority, None)
+    }
+
+    pub fn throttle_except(&self, limit_mb: u32, priority: Option<i64>, main: Option<i64>) -> (Vec<String>, bool) {
         let (mut held, mut changed) = (Vec::new(), false);
         for e in self.entries().iter_mut().filter(|e| e.inst.state != InstanceState::Exited) {
-            let t = !self.paused() && !e.inst.held && priority != Some(e.inst.account_id)
+            let t = !self.paused() && !e.inst.held && priority != Some(e.inst.account_id) && main != Some(e.inst.account_id)
                 && mem_throttled(e.inst.throttled, e.mem_mb, limit_mb);
             changed |= t != e.inst.throttled;
             e.inst.throttled = t;
@@ -1262,6 +1270,10 @@ impl Tracker {
     /// logs go hourly (`logwatch::clean`).
     pub fn spawn(app: AppHandle) {
         restore(&app);
+        let s = app.state::<crate::App>();
+        if s.tracker.any_running() && crate::commands::desktop_conflicts(&s).is_empty() {
+            if let Err(error) = s.multi.launching() { log::warn!("Could not restore Roblox desktop login protection: {error}"); }
+        }
         super::resize::start();
         // Not on this thread: changing a window waits for its client.
         std::thread::spawn(super::window::recover);
@@ -1326,18 +1338,52 @@ impl Tracker {
                     super::resize::set_clients(clients.iter().map(|c| c.1).collect());
                     let was_held: Vec<String> = if v.mem_throttle.mb > 0 { s.tracker.list().into_iter().filter(|i| i.throttled).map(|i| i.id).collect() } else { Vec::new() };
                     let priority = crate::farm::settings(&s.db).ok().and_then(|settings| settings.priority_account);
-                    let (held, throttle_moved) = s.tracker.throttle(v.mem_throttle.mb, priority);
+                    let main = s.db.main_account_id().ok().flatten();
+                    crate::main_play::update(&handle, &s, main, &clients);
+                    let (held, throttle_moved) = s.tracker.throttle_except(v.mem_throttle.mb, priority, main);
                     for i in held.iter().filter(|id| !was_held.contains(id)).filter_map(|id| s.tracker.get(id)) {
                         crate::discord::throttled(&handle, i.account_id);
                     }
                     // With no client too: the last one's limits and job handle are forgotten.
                     let plan = if clients.is_empty() { Vec::new() } else { super::limits::plan_now(&s, &v, &clients, &held) };
                     s.limiter.sync(&plan);
+                    let main_priority = main.and_then(|account| {
+                        let (client, inst) = clients.iter().find_map(|c| s.tracker.get(&c.0)
+                            .filter(|i| i.account_id == account && !i.held).map(|i| (c, i)))?;
+                        let prefs = crate::main_mode::prefs(&s.db, account).ok()?;
+                        let priority = inst.main_game.as_ref().map_or_else(|| prefs.tuning().priority, |p| p.tuning.priority);
+                        Some((client.1, client.2, priority))
+                    });
+                    s.limiter.sync_main_priority(main_priority);
                     let throttle_moved = s.tracker.set_in_force(&s.limiter.in_force()) || throttle_moved;
                     // Once per client, without taking the focus.
                     for pid in s.tracker.first_in_game(&|pid| process::main_window(pid).is_some()) {
                         let id = clients.iter().find(|c| c.1 == pid).map(|c| c.0.clone());
                         let inst = id.as_deref().and_then(|id| s.tracker.get(id));
+                        if let Some(i) = inst.as_ref().filter(|i| Some(i.account_id) == main) {
+                            if let Some(&(_, _, started, _)) = clients.iter().find(|c| c.1 == pid) {
+                                let app = handle.clone();
+                                let account = i.account_id;
+                                let game = i.main_game.clone();
+                                tauri::async_runtime::spawn_blocking(move || {
+                                    let s = app.state::<crate::App>();
+                                    if s.db.main_account_id().ok().flatten() == Some(account)
+                                        && let Ok(prefs) = crate::main_mode::prefs(&s.db, account)
+                                        && let Err(error) = super::window::main_layout(&app, pid, started, &game.as_ref().map_or_else(|| prefs.tuning(), |p| p.tuning.clone()))
+                                    {
+                                        log::debug!("Main Account window settings: {error}");
+                                    }
+                                    for attempt in 0..5 {
+                                        if s.db.main_account_id().ok().flatten() != Some(account)
+                                            || process::start_time(pid) != Some(started) { break; }
+                                        let audio = game.as_ref().map(|p| (p.volume, p.muted)).or_else(|| crate::main_mode::prefs(&s.db, account).ok().map(|p| (p.volume, p.muted)));
+                                        if audio.is_some_and(|(volume, muted)| crate::main_mode::mix(volume, muted, pid, started).is_ok()) { break; }
+                                        if attempt < 4 { std::thread::sleep(Duration::from_secs(2)); }
+                                    }
+                                });
+                            }
+                            continue;
+                        }
                         // Its account's own performance profile over Settings: tiny, minimize, mute.
                         let own = inst.as_ref().and_then(|i| s.db.account(i.account_id).ok()?.profile);
                         // Only this client's: the layout below places the others too, at Settings' size.
@@ -1358,7 +1404,7 @@ impl Tracker {
                         let visible = matches!(process::main_window(pid), Some((_, false)));
                         let tiny = id.filter(|id| !in_layout && visible && mine.tiny_on_launch && !full_quality && s.tracker.set_micro(id, Some(size)));
                         let minimize = mine.minimize_on_launch && !full_quality;
-                        let preview = own.as_ref().and_then(|profile| profile.preview_fps) != Some(0);
+                        let preview = !crate::main_play::quiet(&s) && own.as_ref().and_then(|profile| profile.preview_fps) != Some(0);
                         // The accounts the user plays keep their sound, as they keep their window.
                         let mute = mine.mute_on_launch && !full_quality;
                         log::info!("client {pid}: in a game; placing {} window(s), making it tiny: {}, minimizing it: {minimize}, muting it: {mute}", places.len(), tiny.is_some());
@@ -1401,7 +1447,8 @@ impl Tracker {
                         let mb = |pid, t0| super::metrics::read(pid, t0).map(|r| r.private >> 20);
                         // An account's own profile can set its limit.
                         let profiles = s.db.account_profiles().unwrap_or_default();
-                        let limit = |account| profiles.get(&account).and_then(|p| p.mem_restart_mb).unwrap_or(v.mem_restart_mb);
+                        let limit = |account| if Some(account) == main { 0 }
+                            else { profiles.get(&account).and_then(|p| p.mem_restart_mb).unwrap_or(v.mem_restart_mb) };
                         s.tracker.check_memory(&limit, !s.bulk.any_busy(), &mb);
                         // The timers: never the clients the user plays or has in front.
                         if v.restart_every_h > 0 || v.close_after_h > 0 {
@@ -2235,7 +2282,7 @@ mod tests {
     }
 
     fn info(pid: u32, started_at: i64, via_bootstrapper: bool) -> LaunchInfo {
-        LaunchInfo { account_id: 1, pid, browser_tracker_id: BTID, place_id: Some(1818), started_at, via_bootstrapper, warning: None, fps_cap: None, pid_start: None }
+        LaunchInfo { account_id: 1, pid, browser_tracker_id: BTID, place_id: Some(1818), started_at, via_bootstrapper, warning: None, fps_cap: None, pid_start: None, main_game: None }
     }
 
     fn target() -> LaunchTarget {

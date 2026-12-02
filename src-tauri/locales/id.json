@@ -49,8 +49,6 @@
   "A window can be 16 to 7680 pixels wide and 16 to 4320 high.": "Jendela bisa selebar 16 sampai 7680 piksel dan setinggi 16 sampai 4320.",
   "Pick Fit or Tiny to see where the windows go.": "Pilih Pas atau Mungil untuk melihat ke mana jendela akan ditempatkan.",
   "Pick accounts to see where their windows go.": "Pilih akun untuk melihat ke mana jendelanya akan ditempatkan.",
-  "Turn on multi-instance first.": "Aktifkan multi-instance terlebih dahulu.",
-  "A Roblox client that isn't in a game yet, or plays a Roblox user UnknownALT doesn't have, isn't shown in Overview.": "Klien Roblox yang belum masuk game, atau memainkan pengguna Roblox yang tidak ada di UnknownALT, tidak ditampilkan di Ringkasan.",
   "Windows wouldn't give UnknownALT {key}: another app probably uses it. Pick another.": "Windows tidak memberikan {key} ke UnknownALT: kemungkinan aplikasi lain memakainya. Pilih yang lain.",
   "\"{k}\" isn't a key combination, like Ctrl+Shift+F12.": "\"{k}\" bukan kombinasi tombol, seperti Ctrl+Shift+F12.",
   "That client log is gone; Roblox deletes old logs.": "Log klien itu sudah tidak ada; Roblox menghapus log lama.",

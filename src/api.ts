@@ -237,7 +237,7 @@ export const api = {
   favouriteRemove: (id: number) => invoke<void>("favourite_remove", { id }),
   favouritesReorder: (ids: number[]) => invoke<void>("favourites_reorder", { ids }),
   /** Friends online plus the other stored accounts, for "Join user". */
-  joinCandidates: (accountId: number) => invoke<JoinCandidate[]>("join_candidates", { accountId }),
+  joinCandidates: (accountId: number, friendsOnly = false) => invoke<JoinCandidate[]>("join_candidates", { accountId, friendsOnly }),
 
   instancesList: () => invoke<Instance[]>("instances_list"),
   /** Graceful unless `force`; not counted as an unexpected exit. */
@@ -300,7 +300,6 @@ export const api = {
   multiInstanceStatus: () => invoke<MultiInstanceStatus>("multi_instance_status"),
   multiInstanceSet: (enabled: boolean) => invoke<MultiInstanceStatus>("multi_instance_set", { enabled }),
   /** Takes the lock from the running Roblox by closing its singleton event in each client (ask first). */
-  multiInstanceTakeOver: () => invoke<MultiInstanceStatus>("multi_instance_take_over"),
   /** Every Roblox client, tracked or not; then takes the multi-instance lock if enabled. */
   robloxCloseAll: () => invoke<MultiInstanceStatus>("roblox_close_all"),
   /** Panic button: cancels the batch, no rejoins or restarts, terminates every Roblox client. */
@@ -394,6 +393,12 @@ export const api = {
   robloxServiceStatus: () => invoke<import("./features/discover/status-data").StatusResponse>("roblox_service_status"),
   farmStatus: () => invoke<FarmStatus>("farm_status"),
   farmConfigure: (settings: FarmSettings) => invoke<void>("farm_configure", { settings }),
+  mainPlayGet: (accountId: number) => invoke<import("./features/accounts/mainPlayTypes").MainPlayState>("main_play_get", { accountId }),
+  mainPlayOptions: (accountId: number, value: import("./features/accounts/mainPlayTypes").MainPlayOptions) => invoke<void>("main_play_options", { accountId, value }),
+  mainGameSave: (accountId: number, universeId: number, profile: import("./features/accounts/mainPlayTypes").MainGameProfile | null) => invoke<void>("main_game_save", { accountId, universeId, profile }),
+  mainPlayQuiet: () => invoke<boolean>("main_play_quiet"),
+  mainPrefs: (accountId: number) => invoke<import("./bindings/MainPrefs").MainPrefs>("main_prefs", { accountId }),
+  mainSavePrefs: (accountId: number, settings: import("./bindings/MainPrefs").MainPrefs) => invoke<boolean>("main_save_prefs", { accountId, settings }),
   farmAudio: (id: string, change: AudioChange | null) => invoke<AudioLevel>("farm_audio", { id, change }),
   diskUsage: () => invoke<DiskUsage>("disk_usage"),
   diskCleanup: (cache: boolean, logs: boolean) => invoke<DiskUsage>("disk_cleanup", { cache, logs }),

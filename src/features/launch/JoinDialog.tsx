@@ -16,17 +16,18 @@ const RANK: Record<PresenceKind, number> = { inGame: 0, studio: 1, online: 2, un
 
 /** Friends online plus the other stored accounts, as `account` (the one that asks Roblox) sees them;
  * asked each time it opens, never polled. Without a signed-in account there is nobody to ask. */
-export function JoinDialog({ open, onClose, account, accounts, onPick }: {
+export function JoinDialog({ open, onClose, account, accounts, onPick, friendsOnly = false }: {
   open: boolean;
   onClose: () => void;
   account: AccountSummary | null;
   accounts: AccountSummary[];
   onPick: (c: JoinCandidate) => void;
+  friendsOnly?: boolean;
 }) {
   const id = account?.id ?? 0;
   const list = useQuery({
-    queryKey: [...qk.join, id],
-    queryFn: () => api.joinCandidates(id),
+    queryKey: [...qk.join, id, friendsOnly],
+    queryFn: () => api.joinCandidates(id, friendsOnly),
     enabled: open && account !== null,
     staleTime: 0,
   });
@@ -36,7 +37,8 @@ export function JoinDialog({ open, onClose, account, accounts, onPick }: {
   }, [open]);
 
   const needle = q.trim().toLowerCase();
-  const ready = !!list.data && !list.isFetching;
+  const ready = !!list.data;
+  const canJoin = (c: JoinCandidate) => !friendsOnly || (c.presence.kind === "inGame" && !!(c.presence.rootPlaceId || c.presence.placeId));
   const shown = (list.data ?? [])
     .filter((c) => !needle || `${c.displayName}\n${c.username}`.toLowerCase().includes(needle))
     .sort((a, b) => RANK[a.presence.kind] - RANK[b.presence.kind]);
@@ -88,24 +90,27 @@ export function JoinDialog({ open, onClose, account, accounts, onPick }: {
         ) : (
           <div ref={rows} className="flex flex-col">
             {shown.map((c) => (
-              <Row key={c.userId} c={c} account={accounts.find((a) => a.id === c.accountId)} onPick={() => onPick(c)} />
+              <Row key={c.userId} c={c} account={accounts.find((a) => a.id === c.accountId)} direct={friendsOnly} disabled={!canJoin(c)} onPick={() => onPick(c)} />
             ))}
           </div>
         )}
       </div>
-      <p className="meta px-[22px] py-3 border-t border-line text-pretty">{t("launch.join.footer")}</p>
+      <p className="meta px-[22px] py-3 border-t border-line text-pretty">{t(friendsOnly ? "mainPlay.friendPrivacy" : "launch.join.footer")}</p>
     </Dialog>
   );
 }
 
-function Row({ c, account, onPick }: { c: JoinCandidate; account?: AccountSummary; onPick: () => void }) {
+function Row({ c, account, onPick, direct, disabled }: { c: JoinCandidate; account?: AccountSummary; onPick: () => void; direct: boolean; disabled: boolean }) {
   return (
-    <button type="button" className="launch-person" onClick={onPick}>
+    <button type="button" className="launch-person disabled:cursor-default disabled:opacity-80" disabled={disabled} onClick={onPick}>
+      {direct && !disabled && <span className="sr-only">{t("mainPlay.joinFriend", { name: c.displayName })}</span>}
       {account ? (
         <Avatar account={account} size={28} />
       ) : (
-        <span aria-hidden="true" className="launch-initials">
+        <span aria-hidden="true" className="launch-initials relative overflow-hidden">
           {c.displayName.replace(/[^\p{L}\p{N}]/gu, "").slice(0, 2).toUpperCase() || "?"}
+          {c.avatarUrl && <img alt="" width={28} height={28} loading="lazy" className="absolute inset-0 size-full object-cover"
+            src={c.avatarUrl} onError={(e) => { e.currentTarget.hidden = true; }} />}
         </span>
       )}
       <span className="flex flex-col min-w-0 flex-1 leading-tight">

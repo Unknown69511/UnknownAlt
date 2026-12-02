@@ -2,6 +2,7 @@ import { useSyncExternalStore } from "react";
 import { api } from "../../api";
 import { openNotificationTarget, type Request } from "../../app/navigation";
 import { readStored, writeStored } from "../../ui/stored";
+import { isMainGaming } from "../accounts/mainPlayActivity";
 import { toast } from "../../ui/Toast";
 import { afterStartup, dropStartupNotices } from "./startup";
 
@@ -65,6 +66,7 @@ function deliver(type: Category, key: string, text: string, target: Target) {
   if (!state.options[type] || state.history.some((notice) => notice.key === key && notice.type === type)) return;
   const item = { id: crypto.randomUUID(), key, type, text: text.slice(0, 240), target, at: Date.now(), read: false };
   save({ ...state, history: [item, ...state.history].slice(0, 100) });
+  if (isMainGaming() && type !== "crashes" && type !== "disconnects" && type !== "outages") return;
   const popup = () => toast(item.text, "ok", false, "notification", () => openNotice(item.id));
   if (document.visibilityState === "visible" && document.hasFocus()) popup();
   else void api.nativeNotification(item.id, categories[type], item.text).catch(() => {

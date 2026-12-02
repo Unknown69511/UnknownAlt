@@ -40,79 +40,23 @@ export function useMultiToggle(onStatus?: (s: MultiInstanceStatus) => void, onEr
   return { toggle, dialog };
 }
 
-/** Says when multi-instance stands in the way, with the way out: turned off while several accounts
- * are `wanted` or a launch `replaces` the running client, or wanted but held up by a Roblox that
- * already runs. */
+/** Explains a desktop conflict without offering to close someone else's game. */
 export function MultiNotice({ wanted, replaces, className = "" }: { wanted: boolean; replaces?: boolean; className?: string }) {
-  const qc = useQueryClient();
   const status = useMultiStatus().data;
-  const [confirm, setConfirm] = useState<"close" | "takeOver" | null>(null);
-  const [busy, setBusy] = useState(false);
-  const apply = (s: MultiInstanceStatus) => qc.setQueryData(qk.multi, s);
   const { toggle, dialog } = useMultiToggle();
-  const run = () => {
-    setBusy(true);
-    (confirm === "takeOver" ? api.multiInstanceTakeOver() : api.robloxCloseAll())
-      .then(apply, toastError)
-      .finally(() => {
-        setBusy(false);
-        setConfirm(null);
-      });
-  };
-
   if (!status) return null;
-  const blocked = status.enabled && !status.active;
-  const off = (wanted || replaces) && !status.enabled;
-  return (
-    <>
-      {(blocked || off) && (
-        <div className={`enter notice ${className}`} data-tone={blocked ? "attention" : undefined}>
-          {off ? (
-            <>
-              <div className="flex-[1_1_320px] min-w-0">
-                <p className="font-medium">{wanted ? t("launch.multi.needTitle") : t("launch.multi.replaceTitle")}</p>
-                <p className="text-fg-2 text-[13px]">{wanted ? t("launch.multi.needText") : t("launch.multi.replaceText")}</p>
-              </div>
-              <button className="btn btn-sm" onClick={() => toggle(true)}>{t("launch.multi.turnOn")}</button>
-            </>
-          ) : (
-            <>
-              <span role="alert" className="alert flex-[1_1_320px] min-w-0">{status.message}</span>
-              {status.blockedBy.length > 0 ? (
-                <div className="flex flex-wrap gap-2">
-                  <button className="btn btn-sm" onClick={() => setConfirm("close")}>
-                    {t("launch.multi.closeRobloxEllipsis")}
-                  </button>
-                  <button className="btn btn-sm" onClick={() => setConfirm("takeOver")}>
-                    {t("launch.multi.takeOverEllipsis")}
-                  </button>
-                </div>
-              ) : (
-                <button className="btn btn-sm" onClick={() => api.multiInstanceSet(true).then(apply, toastError)}>{t("common.tryAgain")}</button>
-              )}
-            </>
-          )}
-        </div>
-      )}
-      <ConfirmDialog
-        open={confirm === "close"}
-        onClose={() => !busy && setConfirm(null)}
-        onConfirm={run}
-        busy={busy}
-        title={t("launch.multi.closeTitle")}
-        text={t("launch.multi.closeText", { count: status.blockedBy.length })}
-        confirmLabel={t("launch.multi.closeRoblox")}
-      />
-      <ConfirmDialog
-        open={confirm === "takeOver"}
-        onClose={() => !busy && setConfirm(null)}
-        onConfirm={run}
-        busy={busy}
-        title={t("launch.multi.takeOverTitle")}
-        text={t("launch.multi.takeOverText", { count: status.blockedBy.length })}
-        confirmLabel={t("launch.multi.takeOver")}
-      />
-      {dialog}
-    </>
-  );
+  const external = status.blockedBy.length > 0;
+  const blocked = external || ((wanted || replaces) && !status.active);
+  if (!blocked) return null;
+  return <>
+    <div className={`enter notice ${className}`} data-tone="attention">
+      <p role="status" className="flex-[1_1_320px] min-w-0">
+        {status.message ?? t("launch.multi.needText")}
+      </p>
+      {!external && <button className="btn btn-sm" onClick={() => toggle(true)}>
+        {t(status.enabled ? "common.tryAgain" : "launch.multi.turnOn")}
+      </button>}
+    </div>
+    {dialog}
+  </>;
 }

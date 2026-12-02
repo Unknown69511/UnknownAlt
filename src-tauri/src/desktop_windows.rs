@@ -11,6 +11,9 @@ mod hotkeys;
 mod instances;
 mod launcher;
 mod management;
+mod main_mode;
+mod main_overlay;
+mod main_play;
 mod model;
 mod mods;
 mod network;
@@ -51,6 +54,7 @@ use crate::vault::{Secret, cookie_aad};
 /// Everything the commands share.
 pub struct App {
     pub management: management::Management,
+    pub main_play: main_play::Runtime,
     pub db: storage::Db,
     pub vault: vault::Vault,
     pub api: roblox_api::Client,
@@ -513,12 +517,7 @@ fn init(app: &TauriApp, data_dir: &Path, moved_from: Option<&Path>) -> std::resu
     let isolated_fixture = data_dir_overridden();
     let multi = instances::multi::Multi::new();
     if !isolated_fixture && settings.multi_instance
-        && let Err(e) = multi.enable().inspect(|()| {
-            // Clients from before a restart keep their protection.
-            if settings.protect_shared_login && multi.has_survivors() {
-                multi.lock_shared();
-            }
-        })
+        && let Err(e) = multi.enable()
     {
         // Roblox was already running: the UI shows why multi-instance is not active.
         log::info!("multi-instance not active at start: {e}");
@@ -528,6 +527,7 @@ fn init(app: &TauriApp, data_dir: &Path, moved_from: Option<&Path>) -> std::resu
     tracker.set_paused(management.config().paused);
     app.manage(App {
         management,
+        main_play: main_play::Runtime::default(),
         rotated_later: Mutex::new(Vec::new()),
         db,
         vault,
@@ -648,6 +648,7 @@ fn init(app: &TauriApp, data_dir: &Path, moved_from: Option<&Path>) -> std::resu
 pub(crate) fn exit_cleanup(app: &AppHandle) {
     // The next start follows the running clients again (`Tracker::readopt`).
     let Some(s) = app.try_state::<App>() else { return };
+    main_overlay::close();
     s.tracker.persist(&s.db, true);
     // Time in a game counted since the last minute's write.
     let now = commands::now_ms();
@@ -896,6 +897,12 @@ fn main() {
             automatic_backup::automatic_backups_open,
             management::management_status,
             management::management_pause,
+            main_mode::main_prefs,
+            main_mode::main_save_prefs,
+            main_play::main_play_get,
+            main_play::main_play_options,
+            main_play::main_game_save,
+            main_play::main_play_quiet,
             management::management_configure,
             management::management_cancel_pending,
             commands::vault_status,
@@ -981,7 +988,6 @@ fn main() {
             commands::bandwidth_apply,
             commands::multi_instance_status,
             commands::multi_instance_set,
-            commands::multi_instance_take_over,
             commands::roblox_close_all,
             commands::window_to_tray,
             commands::app_quit,

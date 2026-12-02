@@ -25,7 +25,7 @@ export function ServerDrawer({ open, onClose, accounts, asker, count, seed, onUs
   seed: number | null;
   onUse: (d: Draft) => void;
   /** The whole Servers view instead. */
-  onServers: () => void;
+  onServers?: () => void;
 }) {
   const titleId = useId();
   const summaryId = useId();
@@ -66,7 +66,7 @@ export function ServerDrawer({ open, onClose, accounts, asker, count, seed, onUs
     <Drawer open={open} onClose={onClose} labelledBy={titleId} focus={`#${FIELD}`}>
       <div className="dlg-head">
         <h2 id={titleId} className="dlg-title">{t("play.browse")}</h2>
-        <IconButton icon="servers" label={t("app.nav.servers")} onClick={() => (onClose(), onServers())} />
+        {onServers && <IconButton icon="servers" label={t("app.nav.servers")} onClick={() => (onClose(), onServers())} />}
         <IconButton icon="x" label={t("common.close")} onClick={onClose} />
       </div>
       <div className="drawer-main">

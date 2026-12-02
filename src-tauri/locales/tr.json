@@ -49,8 +49,6 @@
   "A window can be 16 to 7680 pixels wide and 16 to 4320 high.": "Pencere 16 ile 7680 piksel genişliğinde ve 16 ile 4320 yüksekliğinde olabilir.",
   "Pick Fit or Tiny to see where the windows go.": "Pencerelerin nereye geleceğini görmek için Sığdır ya da Minik'i seç.",
   "Pick accounts to see where their windows go.": "Pencerelerinin nereye geleceğini görmek için hesap seç.",
-  "Turn on multi-instance first.": "Önce çoklu örneği açın.",
-  "A Roblox client that isn't in a game yet, or plays a Roblox user UnknownALT doesn't have, isn't shown in Overview.": "Henüz bir oyunda olmayan ya da UnknownALT'ta olmayan bir Roblox kullanıcısıyla oynayan Roblox istemcisi Genel bakış'ta gösterilmez.",
   "Windows wouldn't give UnknownALT {key}: another app probably uses it. Pick another.": "Windows {key} kısayolunu UnknownALT'a vermedi: muhtemelen başka bir uygulama kullanıyor. Başka birini seçin.",
   "\"{k}\" isn't a key combination, like Ctrl+Shift+F12.": "\"{k}\", Ctrl+Shift+F12 gibi bir tuş bileşimi değil.",
   "That client log is gone; Roblox deletes old logs.": "Bu istemci günlüğü artık yok; Roblox eski günlükleri siler.",

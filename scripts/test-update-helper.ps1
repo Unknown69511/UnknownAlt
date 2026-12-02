@@ -30,6 +30,8 @@ try {
     Assert-True (-not (Test-UpdateSignature $tampered $signature $channel.publicKeyP256)) 'Changed raw manifest bytes fail verification.'
     Assert-Throws { Test-UpdateSignature $bytes 'invalid' $channel.publicKeyP256 } 'Invalid base64 fails closed.'
     $manifest = Assert-UpdateManifest $bytes $signature $channel '9.8.7' '9.8.6'
+    [void](Assert-UpdateManifest $bytes $signature $channel '9.8.7' '9.8.7-beta.2')
+    Assert-Throws { Assert-UpdateManifest $bytes $signature $channel '9.8.7' '9.8.8-beta.1' } 'An older stable release cannot replace a newer beta.'
     Assert-Throws { Assert-UpdateManifest $bytes $signature $channel '9.8.7' '9.8.7' } 'Same version is rejected.'
     Assert-Throws { Assert-UpdateManifest $bytes $signature $channel '9.8.8' '9.8.6' } 'Unexpected target version is rejected.'
     $badChannel = $channel | ConvertTo-Json | ConvertFrom-Json; $badChannel.owner = 'InspectSoftware'

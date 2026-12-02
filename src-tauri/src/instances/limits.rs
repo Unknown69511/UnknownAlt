@@ -27,7 +27,7 @@ use windows::Win32::System::JobObjects::{
 };
 use windows::Win32::System::ProcessStatus::K32EmptyWorkingSet;
 use windows::Win32::System::Threading::{
-    BELOW_NORMAL_PRIORITY_CLASS, GetProcessAffinityMask, MEMORY_PRIORITY_INFORMATION, MEMORY_PRIORITY_NORMAL, MEMORY_PRIORITY_VERY_LOW, SetProcessAffinityMask, NORMAL_PRIORITY_CLASS,
+    ABOVE_NORMAL_PRIORITY_CLASS, BELOW_NORMAL_PRIORITY_CLASS, GetPriorityClass, PROCESS_CREATION_FLAGS, GetProcessAffinityMask, MEMORY_PRIORITY_INFORMATION, MEMORY_PRIORITY_NORMAL, MEMORY_PRIORITY_VERY_LOW, SetProcessAffinityMask, NORMAL_PRIORITY_CLASS,
     PROCESS_ACCESS_RIGHTS, PROCESS_POWER_THROTTLING_CURRENT_VERSION, PROCESS_POWER_THROTTLING_EXECUTION_SPEED, PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION,
     PROCESS_POWER_THROTTLING_STATE, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SET_INFORMATION, PROCESS_SET_QUOTA, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE,
     ProcessMemoryPriority, ProcessPowerThrottling, SetPriorityClass, SetProcessInformation,
@@ -168,6 +168,8 @@ impl Applied {
 }
 
 pub struct Limiter {
+    main_priority: Mutex<Option<MainPriorityChange>>,
+    main_pressure: std::sync::atomic::AtomicBool,
     applied: Mutex<HashMap<String, Applied>>,
     free: Mutex<(Vec<String>, Option<u32>)>,
     follows: Mutex<Vec<TrimFollow>>,
@@ -178,15 +180,74 @@ pub struct Limiter {
     gone: Mutex<HashMap<String, (Instant, String)>>,
 }
 
+struct MainPriorityChange {
+    pid: u32,
+    started: u64,
+    baseline: u32,
+    applied: PROCESS_CREATION_FLAGS,
+}
+
 impl Limiter {
     pub fn new() -> Limiter {
         Limiter {
+            main_priority: Mutex::new(None),
+            main_pressure: std::sync::atomic::AtomicBool::new(false),
             applied: Mutex::new(HashMap::new()),
             free: Mutex::new((Vec::new(), None)),
             follows: Mutex::new(Vec::new()),
             old_jobs: Mutex::new(Vec::new()),
             gone: Mutex::new(HashMap::new()),
         }
+    }
+
+    /// Adjust only the selected process and restore its original class when the profile stops
+    /// owning it, as long as another control has not since changed the class.
+    pub(crate) fn sync_main_priority(&self, selected: Option<(u32, u64, crate::main_mode::MainPriority)>) {
+        use crate::main_mode::MainPriority::*;
+        let want = selected.filter(|_| !RELEASED.load(std::sync::atomic::Ordering::Relaxed)).and_then(|(pid, started, priority)| {
+            let class = match priority {
+                Native => return None,
+                High => ABOVE_NORMAL_PRIORITY_CLASS,
+                Normal => NORMAL_PRIORITY_CLASS,
+                BelowNormal => BELOW_NORMAL_PRIORITY_CLASS,
+            };
+            Some((pid, started, class))
+        });
+        let mut state = self.main_priority.lock().unwrap_or_else(|e| e.into_inner());
+        if state.as_ref().map(|p| (p.pid, p.started, p.applied)) == want { return; }
+        if let Some(old) = state.take()
+            && let Ok(h) = client(old.pid, old.started, PROCESS_SET_INFORMATION)
+        {
+            // SAFETY: the handle was checked against the process start time.
+            unsafe {
+                if GetPriorityClass(*h) == old.applied.0 {
+                    let _ = SetPriorityClass(*h, PROCESS_CREATION_FLAGS(old.baseline));
+                }
+            }
+        }
+        if let Some((pid, started, class)) = want
+            && let Ok(h) = client(pid, started, PROCESS_SET_INFORMATION)
+        {
+            // SAFETY: the handle names this client and has PROCESS_SET_INFORMATION.
+            unsafe {
+                let baseline = GetPriorityClass(*h);
+                if baseline != 0 && SetPriorityClass(*h, class).is_ok() {
+                    *state = Some(MainPriorityChange { pid, started, baseline, applied: class });
+                }
+            }
+        }
+    }
+
+    fn main_pressure(&self, armed: bool, usage: Option<crate::model::SystemUsage>, config: &crate::management::ManagementConfig) -> bool {
+        use std::sync::atomic::Ordering::Relaxed;
+        let margin = if self.main_pressure.load(Relaxed) { 7 } else { 0 };
+        let active = armed && usage.is_some_and(|u| {
+            let cpu = u.cpu_pct.is_some_and(|pct| pct >= f64::from(config.cpu_limit.saturating_sub(margin)));
+            let ram = u.mem_total_mb > 0.0 && u.mem_used_mb * 100.0 / u.mem_total_mb >= f64::from(config.memory_limit.saturating_sub(margin));
+            cpu || ram
+        });
+        self.main_pressure.store(active, Relaxed);
+        active
     }
 
     /// Client `pid` was already in a job when followed again after a restart.
@@ -381,6 +442,7 @@ impl Limiter {
     // ponytail: an UnknownALT killed outright or aborted by a panic can't: see `reset_followed`.
     pub fn release_all(&self) {
         RELEASED.store(true, std::sync::atomic::Ordering::Relaxed);
+        self.sync_main_priority(None);
         let applied = std::mem::take(&mut *self.applied.lock().unwrap_or_else(|e| e.into_inner()));
         for (id, a) in applied {
             let mut r = Ok(());
@@ -488,17 +550,40 @@ fn summary(a: Option<&Applied>, old_job: bool, free: bool, now: Instant) -> Stri
 /// The accounts the user plays: the Full quality ones. Their clients keep their window, sound,
 /// graphics and frame rate: no layout, tiny, cap or mute.
 pub fn played(s: &crate::App) -> Vec<i64> {
-    s.db.full_quality_accounts().unwrap_or_else(|e| {
+    let mut accounts = s.db.full_quality_accounts().unwrap_or_else(|e| {
         log::debug!("could not read the Full quality accounts: {e}");
         Vec::new()
-    })
+    });
+    accounts.extend(s.db.main_account_id().ok().flatten());
+    accounts
 }
 
 /// `plan` for the clients running now, from what the tracker and the limiter know.
 pub fn plan_now(s: &crate::App, v: &Settings, clients: &[(String, u32, u64, Limits)], throttled: &[String]) -> Vec<(String, u32, u64, Limits)> {
-    if s.tracker.paused() { return clients.iter().map(|(id,pid,t0,_)|(id.clone(),*pid,*t0,Limits::default())).collect(); }
-    let clients: Vec<_> = clients.iter().map(|(id,pid,t0,limits)|
-        (id.clone(),*pid,*t0,if s.tracker.get(id).is_some_and(|i|i.held) {Limits::default()} else {*limits})).collect();
+    let main = s.db.main_account_id().ok().flatten();
+    let mut dedicated = Vec::new();
+    let mut alts = Vec::new();
+    let mut smart = false;
+    for (id, pid, start, manual) in clients {
+        let inst = s.tracker.get(id);
+        if let Some(inst) = inst.as_ref().filter(|i| Some(i.account_id) == main) {
+            let prefs = crate::main_mode::prefs(&s.db, inst.account_id).unwrap_or_default();
+            smart |= prefs.smart_priority && inst.state == crate::model::InstanceState::InGame;
+            let limits = if inst.held { Limits::default() } else {
+                inst.main_game.as_ref().map_or_else(|| prefs.tuning().limits(), |game| game.tuning.limits())
+            };
+            dedicated.push((id.clone(), *pid, *start, limits));
+        } else {
+            let limits = if inst.is_some_and(|i| i.held) { Limits::default() } else { *manual };
+            alts.push((id.clone(), *pid, *start, limits));
+        }
+    }
+    let pressure = s.limiter.main_pressure(smart && !s.tracker.paused(), s.metrics.system(), &s.management.config());
+    if s.tracker.paused() {
+        dedicated.extend(alts.into_iter().map(|(id, pid, start, _)| (id, pid, start, Limits::default())));
+        return dedicated;
+    }
+    let clients = alts;
     let mut full_quality = played(s);
     let priority = crate::farm::settings(&s.db).ok().and_then(|v| v.priority_account);
     if let Some(id) = priority { full_quality.push(id); }
@@ -516,7 +601,19 @@ pub fn plan_now(s: &crate::App, v: &Settings, clients: &[(String, u32, u64, Limi
             Some((c.0.clone(), crate::performance::overlay(v, Some(p)).into_owned()))
         })
         .collect();
-    plan(&clients, v, front, crate::commands::cores(), throttled, &free, &s.limiter.uncapped(), &own)
+    let cores = crate::commands::cores();
+    let mut alt_plan = plan(&clients, v, front, cores, throttled, &free, &s.limiter.uncapped(), &own);
+    if pressure {
+        let share = fair_cap((clients.len() as u32).saturating_add(1), cores);
+        for (id, pid, _, limits) in &mut alt_plan {
+            if front != Some(*pid) && !free.contains(id) {
+                limits.cpu_cap = Some(throttle_cap(limits.cpu_cap, share));
+                limits.eco = true;
+            }
+        }
+    }
+    dedicated.extend(alt_plan);
+    dedicated
 }
 
 /// The limits each running client gets (`clients` as `Tracker::clients`, with the limits the

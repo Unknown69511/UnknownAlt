@@ -18,6 +18,7 @@ import { EndedPanel } from "./Ended";
 import { homeSorted, reordered, useHomeDetailed, useHomeSizes, type HomeTabs } from "./homeLayout";
 import { HomeToolbar, type Fold } from "./HomeToolbar";
 import { LimitsDialog } from "./LimitsDialog";
+import { useMainGaming } from "../accounts/mainPlayActivity";
 import { usePreviewFps } from "./previewFps";
 import { Trouble } from "./Trouble";
 import { useGridDrag } from "./useGridDrag";
@@ -106,7 +107,8 @@ function Clients({ accounts, home, list, running, detailed, setDetailed, extra }
   const setSettings = useSetSettings();
   const qc = useQueryClient();
   const [sizes, setSize] = useHomeSizes();
-  const [fps] = usePreviewFps();
+  const [preferredFps] = usePreviewFps();
+  const fps = useMainGaming() ? 0 : preferredFps;
   const now = useNow(30_000);
   const byId = new Map(accounts.map((a) => [a.id, a]));
   const nameOf = (i: Instance) => clientName(i, byId.get(i.accountId));
@@ -236,8 +238,9 @@ function Clients({ accounts, home, list, running, detailed, setDetailed, extra }
 
 /** Home without a tab open: the running clients, or with none the way to a first game; how the
  * client list is loading or why it failed; then what recently closed. */
-function Overview({ accounts, home, extra, onAdd, onImport, onAccounts, onPickFavourite }: {
+function Overview({ accounts, mainId, home, extra, onAdd, onImport, onAccounts, onPickFavourite }: {
   accounts: AccountSummary[];
+  mainId?: number;
   home: HomeTabs;
   extra: ReactNode;
   onAdd: () => void;
@@ -250,7 +253,7 @@ function Overview({ accounts, home, extra, onAdd, onImport, onAccounts, onPickFa
   const late = useLate(instances.isPending, 150);
   const failed = instances.isError && <LoadError error={instances.error} busy={instances.isFetching} onRetry={() => void instances.refetch()} />;
   if (!instances.data) return failed || (late ? <Loading detailed={detailed} /> : null);
-  const list = instances.data;
+  const list = instances.data.filter((i) => i.accountId !== mainId);
   const running = list.filter(isRunning);
   return (
     <>
@@ -290,8 +293,8 @@ export function DashboardView({ accounts, home, onAdd, onImport, onAccounts, onP
   return (
     <main className="scroll flex-1 min-w-0 page flex flex-col gap-6">
       <MainAccountSection accounts={accounts} onAdd={onAdd} />
-      <AccountTabs accounts={accounts} home={home} onAdd={onAdd}>
-        {(extra) => <Overview accounts={accounts} home={home} extra={extra} onAdd={onAdd} onImport={onImport} onAccounts={onAccounts} onPickFavourite={onPickFavourite} />}
+      <AccountTabs accounts={accounts.filter((a) => !a.main)} home={home} onAdd={onAdd}>
+        {(extra) => <Overview accounts={accounts.filter((a) => !a.main)} mainId={accounts.find((a) => a.main)?.id} home={home} extra={extra} onAdd={onAdd} onImport={onImport} onAccounts={onAccounts} onPickFavourite={onPickFavourite} />}
       </AccountTabs>
     </main>
   );

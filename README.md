@@ -2,6 +2,8 @@
 
 UnknownALT is a local Windows account manager and launcher for Roblox. It includes Farm Control Center, per-client audio, resource-aware launch scheduling, game discovery, and the Roblox service status monitor. Brown is the default accent. The top Discord button opens the [UnknownALT community](https://discord.gg/8EVsaWTH8S). See the [changelog](CHANGELOG.md) and [app privacy notice](docs/APP-PRIVACY.md).
 
+Use `node scripts/release-version.mjs X.Y.Z-beta.N` for local testing. All test builds for one release use the same `X.Y.Z` and increment only `N`. Set the stable `X.Y.Z` when preparing that public release. The publication preflight checks the published GitHub history, and the updater accepts signed stable builds only. Add release notes to the public changelog when that version ships.
+
 ## Download and signed updates
 
 Source and Windows installers are public at [Unknown69511/UnknownAlt](https://github.com/Unknown69511/UnknownAlt). Download the Windows x64 installer from [Releases](https://github.com/Unknown69511/UnknownAlt/releases/latest). The small installer downloads Microsoft's WebView2 runtime if it is missing; an optional offline installer bundles it. Neither needs developer tools or the publisher PC.

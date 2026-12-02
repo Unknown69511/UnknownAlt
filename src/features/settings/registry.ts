@@ -104,10 +104,6 @@ const master = (c: Ctx) => c.vault.mode === "master";
 const SETTINGS_ENTRIES: readonly Entry[] = [
   { id: "multi", place: launching, label: "settings.multi", hint: "settings.multiShort", more: "settings.multiHint", field: "multiInstance", control: CUSTOM, aliases: ["mutex", "instances", "several"] },
   {
-    id: "protectLogin", place: launching, label: "settings.protectLogin", hint: "settings.protectLoginShort", more: "settings.protectLoginHint", field: "protectSharedLogin",
-    control: SWITCH, invalidates: ["multi"], aliases: ["773", "session"],
-  },
-  {
     id: "launchDelay", place: launching, label: "settings.launchDelay", more: "settings.launchDelayHint", field: "launchDelayMs",
     control: { kind: "number", min: 2, max: 60, step: 0.5, scale: 1000, unit: "settings.unit.secondsBetween", short: "settings.unit.s" }, aliases: ["stagger", "wait"],
   },

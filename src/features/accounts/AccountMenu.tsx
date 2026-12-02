@@ -36,7 +36,7 @@ export function AccountMenu({ at, account: a, selection, byId, live, canLaunch, 
   const save = (patch: AccountPatch) => a && update.mutate({ id: a.id, patch });
   // With several ticked, Favourite and Bring back are theirs: ticked when all of them are so.
   const ticked = ids.flatMap((id) => byId.get(id) ?? []);
-  const saveAll = (patch: AccountPatch) => ids.forEach((id) => update.mutate({ id, patch }));
+  const saveAll = (patch: AccountPatch) => ids.filter((id) => !byId.get(id)?.main).forEach((id) => update.mutate({ id, patch }));
   const inst = a && live.get(a.id);
 
   return (
@@ -46,11 +46,11 @@ export function AccountMenu({ at, account: a, selection, byId, live, canLaunch, 
           {many && (
             <>
               <MenuLabel>{t("accounts.selected", { count: ids.length })}</MenuLabel>
-              {ids.some(canLaunch) && <MenuItem icon="play" onSelect={() => onLaunch(ids)}>{t("common.playEllipsis")}</MenuItem>}
+              {ids.some((id) => !byId.get(id)?.main && canLaunch(id)) && <MenuItem icon="play" onSelect={() => onLaunch(ids.filter((id) => !byId.get(id)?.main))}>{t("common.playEllipsis")}</MenuItem>}
               <MenuItem icon="refresh" onSelect={() => onValidate(ids)}>{t("accounts.menu.validateMany", { count: ids.length })}</MenuItem>
               <MenuCheckItem checked={ticked.every((x) => x.favourite)} onChange={(favourite) => saveAll({ favourite })}>{t("accounts.detail.favourite")}</MenuCheckItem>
               <MenuCheckItem checked={ticked.every((x) => !x.allowDisconnect)} onChange={(back) => saveAll({ allowDisconnect: !back })}>{t("accounts.detail.bringBack")}</MenuCheckItem>
-              <MenuItem icon="trash" danger onSelect={() => onRemove(ids)}>{t("accounts.menu.removeMany", { count: ids.length })}</MenuItem>
+              <MenuItem icon="trash" danger disabled={ids.every((id) => byId.get(id)?.main)} onSelect={() => onRemove(ids.filter((id) => !byId.get(id)?.main))}>{t("accounts.menu.removeMany", { count: ids.length })}</MenuItem>
               <MenuSeparator />
             </>
           )}

@@ -5,6 +5,7 @@ import { useCrashes, useInstances } from "../../data";
 import { useOwnedUpdate } from "../update/OwnedUpdate";
 import { useAnnouncementFeed } from "../update/UpdatesPage";
 import { notify, openNotice, useNotifications } from "./store";
+import { useMainGaming } from "../accounts/mainPlayActivity";
 import { dropStartupNotices } from "./startup";
 
 export function useNotificationSources(accounts: AccountSummary[] | undefined) {
@@ -14,7 +15,8 @@ export function useNotificationSources(accounts: AccountSummary[] | undefined) {
   const clients = useInstances();
   const since = useRef(Date.now());
   const previous = useRef(new Map<string, { state: string; startedAt: number }>());
-  useAnnouncementFeed(options.announcements);
+  const gaming = useMainGaming();
+  useAnnouncementFeed(options.announcements && !gaming);
 
   useEffect(() => {
     const unlisten = events.onNotificationOpen(openNotice);
@@ -53,7 +55,7 @@ export function useNotificationSources(accounts: AccountSummary[] | undefined) {
     if (!options.friends) friends.current = { counts: new Map(), offset: 0 };
   }, [options.friends]);
   useQuery({
-    queryKey: ["friendRequestCounts", ids], enabled: options.friends && ids.length > 0,
+    queryKey: ["friendRequestCounts", ids], enabled: options.friends && !gaming && ids.length > 0,
     queryFn: async () => {
       const offset = friends.current.offset % ids.length;
       const batch = [...ids.slice(offset), ...ids.slice(0, offset)].slice(0, 8);

@@ -74,6 +74,13 @@ function Get-UpdateVersion([string]$Value) {
     return [version]$Value
 }
 
+function Get-InstalledVersion([string]$Value) {
+    if ($Value -cmatch '^(.+)-beta\.([1-9][0-9]{0,8})$') {
+        return [pscustomobject]@{ Core = Get-UpdateVersion $Matches[1]; Beta = $true }
+    }
+    return [pscustomobject]@{ Core = Get-UpdateVersion $Value; Beta = $false }
+}
+
 function Test-UpdateSignature([byte[]]$ManifestBytes, [string]$SignatureText, [string]$PublicKeyHex) {
     if ($ManifestBytes.Length -eq 0 -or $ManifestBytes.Length -gt 128000 -or $PublicKeyHex -cnotmatch '^[0-9a-f]{128}$') { throw 'The update signature inputs are invalid.' }
     $text = $SignatureText.Trim()
@@ -101,7 +108,8 @@ function Assert-UpdateManifest([byte[]]$ManifestBytes, [string]$SignatureText, $
     Assert-UpdateFields $manifest @('schemaVersion','appId','channel','version','platform','installer')
     Assert-UpdateFields $manifest.installer @('fileName','url','sha256','size')
     $version = Get-UpdateVersion $manifest.version
-    if ($version -le (Get-UpdateVersion $CurrentVersion) -or $manifest.version -cne $ExpectedVersion -or $manifest.schemaVersion -ne 1 -or $manifest.appId -cne 'com.unknownalt.desktop' -or $manifest.channel -cne $Channel.channel -or $manifest.platform -cne 'windows-x86_64') { throw 'The signed release does not match this UnknownAlt update.' }
+    $current = Get-InstalledVersion $CurrentVersion
+    if ($version -lt $current.Core -or ($version -eq $current.Core -and !$current.Beta) -or $manifest.version -cne $ExpectedVersion -or $manifest.schemaVersion -ne 1 -or $manifest.appId -cne 'com.unknownalt.desktop' -or $manifest.channel -cne $Channel.channel -or $manifest.platform -cne 'windows-x86_64') { throw 'The signed release does not match this UnknownAlt update.' }
     $name = 'UnknownAlt-Setup-' + $manifest.version + '.exe'
     $url = 'https://github.com/' + $Channel.owner + '/' + $Channel.repository + '/releases/download/v' + $manifest.version + '/' + $name
     if ($manifest.installer.fileName -cne $name -or $manifest.installer.url -cne $url -or $manifest.installer.sha256 -cnotmatch '^[0-9a-f]{64}$' -or $manifest.installer.size -isnot [ValueType] -or $manifest.installer.size -le 0 -or $manifest.installer.size -gt 200000000 -or [decimal]$manifest.installer.size -ne [decimal][long]$manifest.installer.size) { throw 'The signed installer location, hash or size is invalid.' }
@@ -123,7 +131,7 @@ function Get-UpdateContext {
 function Assert-UpdateRequest($Request, $Context, [switch]$Recovery) {
     Assert-UpdateFields $Request @('schema','parentPid','parentStartFileTime','currentVersion','currentExe','installDir','dataDir','defaultDataDir','stageDir','expectedVersion','installerFile','manifestFile','signatureFile','readyFile','outcomeFile','healthFile','healthNonce')
     if ($Request.schema -ne 1 -or $Request.parentPid -le 0 -or [decimal]$Request.parentStartFileTime -le 0 -or $Request.healthNonce -cnotmatch '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$') { throw 'The update request identity is invalid.' }
-    [void](Get-UpdateVersion $Request.currentVersion); [void](Get-UpdateVersion $Request.expectedVersion)
+    [void](Get-InstalledVersion $Request.currentVersion); [void](Get-UpdateVersion $Request.expectedVersion)
     $stage = Get-UpdatePath $Request.stageDir
     $stageRoot = Join-Path $Context.localAppData 'UnknownAlt-update-staging'
     if (-not (Test-UpdatePathEqual ([IO.Path]::GetDirectoryName($stage)) $stageRoot) -or [IO.Path]::GetFileName($stage) -cnotmatch '^unknownalt-update-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$') { throw 'The update stage is outside UnknownAlt private staging.' }
@@ -204,8 +212,11 @@ function Assert-UpdateBinary([string]$Executable, [string]$ExpectedVersion) {
     $info = [Diagnostics.FileVersionInfo]::GetVersionInfo((Get-UpdatePath $Executable))
     $numeric = '{0}.{1}.{2}' -f $info.FileMajorPart, $info.FileMinorPart, $info.FileBuildPart
     # Tauri's PE resources do not populate OriginalFilename; the request pins the actual basename.
-    $names = if ((Get-UpdateVersion $ExpectedVersion) -ge [version]'1.1.3') { @('UnknownALT', 'Unknown alt') } else { @('UnknownAlt') }
-    if ($info.ProductName -cnotin $names -or $numeric -cne $ExpectedVersion) { throw 'The installed executable is not the expected UnknownALT version.' }
+    $expected = Get-InstalledVersion $ExpectedVersion
+    $productVersion = ([string]$info.ProductVersion).Trim([char]0).Trim()
+    $names = if ($expected.Core -ge [version]'1.1.3') { @('UnknownALT', 'Unknown alt') } else { @('UnknownAlt') }
+    if ($info.ProductName -cnotin $names -or $numeric -cne $expected.Core.ToString() -or
+        ($productVersion -cmatch '-beta\.' -and !$expected.Beta) -or ($expected.Beta -and $productVersion -cne $ExpectedVersion)) { throw 'The installed executable is not the expected UnknownALT version.' }
 }
 
 function Open-UpdateLock([string]$Path, [string]$Root, $Metadata) {

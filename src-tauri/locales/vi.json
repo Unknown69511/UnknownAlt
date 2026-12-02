@@ -49,8 +49,6 @@
   "A window can be 16 to 7680 pixels wide and 16 to 4320 high.": "Cửa sổ có thể rộng từ 16 đến 7680 pixel và cao từ 16 đến 4320.",
   "Pick Fit or Tiny to see where the windows go.": "Hãy chọn Vừa hoặc Nhỏ để xem cửa sổ sẽ nằm ở đâu.",
   "Pick accounts to see where their windows go.": "Hãy chọn tài khoản để xem cửa sổ của chúng sẽ nằm ở đâu.",
-  "Turn on multi-instance first.": "Hãy bật Nhiều instance trước.",
-  "A Roblox client that isn't in a game yet, or plays a Roblox user UnknownALT doesn't have, isn't shown in Overview.": "Máy khách Roblox chưa vào trò chơi, hoặc đang chơi bằng người dùng Roblox mà UnknownALT không có, sẽ không hiện trong Tổng quan.",
   "Windows wouldn't give UnknownALT {key}: another app probably uses it. Pick another.": "Windows không cấp {key} cho UnknownALT: có thể ứng dụng khác đang dùng. Hãy chọn phím khác.",
   "\"{k}\" isn't a key combination, like Ctrl+Shift+F12.": "\"{k}\" không phải tổ hợp phím, ví dụ Ctrl+Shift+F12.",
   "That client log is gone; Roblox deletes old logs.": "Log client đó không còn; Roblox xóa log cũ.",

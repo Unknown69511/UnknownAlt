@@ -49,8 +49,6 @@
   "A window can be 16 to 7680 pixels wide and 16 to 4320 high.": "Ett fönster kan vara 16 till 7680 pixlar brett och 16 till 4320 högt.",
   "Pick Fit or Tiny to see where the windows go.": "Välj Anpassa eller Mini för att se var fönstren hamnar.",
   "Pick accounts to see where their windows go.": "Välj konton för att se var deras fönster hamnar.",
-  "Turn on multi-instance first.": "Slå på flera instanser först.",
-  "A Roblox client that isn't in a game yet, or plays a Roblox user UnknownALT doesn't have, isn't shown in Overview.": "En Roblox-klient som inte är i ett spel än, eller spelar som en Roblox-användare som UnknownALT inte har, visas inte i Översikt.",
   "Windows wouldn't give UnknownALT {key}: another app probably uses it. Pick another.": "Windows gav inte UnknownALT {key}: en annan app använder den troligen. Välj en annan.",
   "\"{k}\" isn't a key combination, like Ctrl+Shift+F12.": "”{k}” är ingen tangentkombination, som Ctrl+Shift+F12.",
   "That client log is gone; Roblox deletes old logs.": "Klientloggen finns inte längre; Roblox raderar gamla loggar.",

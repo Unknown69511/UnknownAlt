@@ -1175,6 +1175,7 @@ pub struct JoinCandidate {
     pub display_name: String,
     /// Set when this is one of the stored accounts.
     pub account_id: Option<i64>,
+    pub avatar_url: Option<String>,
     pub presence: Presence,
 }
 
@@ -1211,6 +1212,9 @@ pub struct LaunchInfo {
     #[serde(skip)]
     #[ts(skip)]
     pub pid_start: Option<u64>,
+    #[serde(skip)]
+    #[ts(skip)]
+    pub(crate) main_game: Option<std::sync::Arc<crate::main_play::GameProfile>>,
 }
 
 #[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq)]
@@ -1298,6 +1302,9 @@ pub struct Instance {
     /// What it really has now, settings' limits included (`limits` is only what was set on it).
     #[serde(default, skip_deserializing)]
     pub applied_limits: Limits,
+    #[serde(skip)]
+    #[ts(skip)]
+    pub(crate) main_game: Option<std::sync::Arc<crate::main_play::GameProfile>>,
     /// The user took control of it ("Take control"): until it closes or is given back, UnknownAlt doesn't
     /// rejoin, restart, close, send idle reminders for, limit or lay it out.
     #[serde(default)]

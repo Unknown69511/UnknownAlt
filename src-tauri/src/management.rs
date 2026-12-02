@@ -138,13 +138,14 @@ impl Management {
         &self,
         epoch: u64,
         cancelled: bool,
+        protected: impl FnOnce(&ManagementConfig) -> bool,
         start: impl FnOnce() -> Result<T>,
     ) -> Option<Result<T>> {
         let config = self.config.lock().unwrap_or_else(|e| e.into_inner());
         if self.epoch() != epoch || cancelled {
             return Some(Err(AppError::Cancelled));
         }
-        if config.paused {
+        if config.paused || protected(&config) {
             return None;
         }
         Some(start())
@@ -288,15 +289,29 @@ impl Drop for Waiting<'_> {
 /// Every single/batch/tray/rejoin launch waits here before acquiring a ticket. `cancelled`
 /// additionally covers the owning batch/rejoin. Returns whether admission was delayed.
 /// Dropping this future releases its wait count.
-pub async fn wait(s: &App, epoch: u64, cancelled: impl Fn() -> bool) -> Result<bool> {
+pub async fn wait(s: &App, account_id: i64, epoch: u64, cancelled: impl Fn() -> bool) -> Result<bool> {
     wait_control(
         &s.management,
         epoch,
         || s.vault.is_locked(),
         || s.metrics.system(),
+        || crate::main_play::protect_alt(s, account_id),
         cancelled,
     )
     .await
+}
+
+fn main_thresholds(config: &mut ManagementConfig) {
+    config.resource_guard = true;
+    config.cpu_limit = config.cpu_limit.min(82);
+    config.memory_limit = config.memory_limit.min(85);
+}
+
+pub(crate) fn protected_now(s: &App, config: &ManagementConfig, account_id: i64) -> bool {
+    if !crate::main_play::protect_alt(s, account_id) { return false; }
+    let mut config = config.clone();
+    main_thresholds(&mut config);
+    Admission::default().step(&config, s.metrics.system()).is_some()
 }
 
 async fn wait_control(
@@ -304,6 +319,7 @@ async fn wait_control(
     epoch: u64,
     locked: impl Fn() -> bool,
     sample: impl Fn() -> Option<SystemUsage>,
+    protect: impl Fn() -> bool,
     cancelled: impl Fn() -> bool,
 ) -> Result<bool> {
     let mut admission = Admission::default();
@@ -315,7 +331,9 @@ async fn wait_control(
         if locked() {
             return Err(AppError::Locked);
         }
-        let config = control.config();
+        let mut config = control.config();
+        let protected = protect();
+        if protected { main_thresholds(&mut config); }
         let reading = if config.resource_guard && !config.paused {
             sample()
         } else {
@@ -328,7 +346,8 @@ async fn wait_control(
             control.waiting.fetch_add(1, Ordering::SeqCst);
             waiting = Some(Waiting(control));
         }
-        *control.reason.lock().unwrap_or_else(|e| e.into_inner()) = Some(reason.into());
+        let reason = if protected && !config.paused { format!("Main Account performance protection: {reason}") } else { reason.into() };
+        *control.reason.lock().unwrap_or_else(|e| e.into_inner()) = Some(reason);
         // Windows samples are cached for two seconds. Wake promptly on Pause/Resume/Cancel.
         tokio::select! {
             _ = tokio::time::sleep(Duration::from_secs(2)) => {},
@@ -347,6 +366,18 @@ mod tests {
             mem_total_mb: 10000.0,
         })
     }
+    #[test]
+    fn main_protection_reuses_stable_resource_admission_even_if_global_guard_is_off() {
+        let mut config = ManagementConfig { resource_guard: false, ..ManagementConfig::default() };
+        let mut admission = Admission::default();
+        assert!(admission.step(&config, usage(85.0, 55.0)).is_none());
+        main_thresholds(&mut config);
+        assert!(admission.step(&config, usage(85.0, 55.0)).is_some());
+        assert!(admission.step(&config, usage(71.0, 75.0)).is_some());
+        assert!(admission.step(&config, usage(71.0, 75.0)).is_none());
+        assert!(admission.step(&config, usage(20.0, 95.0)).is_some());
+    }
+
     #[tokio::test]
     async fn pending_launch_waits_for_resume_and_keeps_its_place() {
         let db = Db::open_in_memory().unwrap();
@@ -358,6 +389,7 @@ mod tests {
             epoch,
             || false,
             || usage(20.0, 30.0),
+            || false,
             || false,
         ));
         assert!(
@@ -390,6 +422,7 @@ mod tests {
             || false,
             || usage(99.0, 99.0),
             || false,
+            || false,
         ));
         assert!(
             tokio::time::timeout(Duration::from_millis(20), &mut waiting)
@@ -417,7 +450,7 @@ mod tests {
         assert!(tracker_paused.load(Ordering::SeqCst));
         assert!(
             control
-                .start_if_admitted::<()>(epoch, false, || panic!("must not start while paused"))
+                .start_if_admitted::<()>(epoch, false, |_| false, || panic!("must not start while paused"))
                 .is_none()
         );
         control
@@ -426,7 +459,7 @@ mod tests {
         assert_eq!(control.epoch(), epoch);
         assert_eq!(
             control
-                .start_if_admitted(epoch, false, || {
+                .start_if_admitted(epoch, false, |_| false, || {
                     assert!(!tracker_paused.load(Ordering::SeqCst));
                     Ok(42)
                 })
@@ -436,7 +469,7 @@ mod tests {
         );
         control.cancel_pending();
         assert!(matches!(
-            control.start_if_admitted::<()>(epoch, false, || panic!("cancelled launch")),
+            control.start_if_admitted::<()>(epoch, false, |_| false, || panic!("cancelled launch")),
             Some(Err(AppError::Cancelled))
         ));
     }

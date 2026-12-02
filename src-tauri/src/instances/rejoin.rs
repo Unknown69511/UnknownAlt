@@ -343,8 +343,11 @@ async fn attempt(app: &AppHandle, s: &App, r: &Rejoin, user_id: Option<i64>, kil
     // Admission waits BEFORE closing a surviving client. A busy PC or Pause All never removes
     // an existing window just to leave its replacement stuck in the queue.
     let epoch = s.management.epoch();
-    if let Err(e) = crate::management::wait(s, epoch, || over(*closed)).await {
+    if let Err(e) = crate::management::wait(s, r.account_id, epoch, || over(*closed)).await {
         return if matches!(e, crate::error::AppError::Cancelled) { None } else { Some(e.message()) };
+    }
+    if let Err(error) = commands::check_client_sessions(s, r.account_id) {
+        return Some(error.message());
     }
     *closed |= open(s);
     // The client stuck on its disconnect dialog or hung; its exit is ours, not unexpected.

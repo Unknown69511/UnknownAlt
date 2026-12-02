@@ -4,9 +4,10 @@ import type { IconName } from "../ui/Icon";
 import type { SettingsArea } from "../features/settings/areas";
 import type { LaunchTarget } from "../api";
 
-export type View = "dashboard" | "accounts" | "launch" | "browse" | "servers" | "monitor" | "discord" | "mods" | "crashes" | "debug" | "settings" | "farm" | "updates" | "discover" | "status";
+export type View = "mainAccount" | "dashboard" | "accounts" | "launch" | "browse" | "servers" | "monitor" | "discord" | "mods" | "crashes" | "debug" | "settings" | "farm" | "updates" | "discover" | "status";
 
 export const VIEW_NAME: Record<View, Key> = {
+  mainAccount: "accounts.main.title",
   dashboard: "app.nav.dashboard",
   accounts: "app.nav.accounts",
   launch: "app.nav.launch",
@@ -25,11 +26,12 @@ export const VIEW_NAME: Record<View, Key> = {
 };
 
 /** The island's places, by the ids `unknownalt.sectionOrder` keeps (Debug moved into Tools). */
-export const MAIN_SECTIONS = ["home", "play", "browse", "accounts"] as const;
+export const MAIN_SECTIONS = ["home", "mainAccount", "play", "browse", "accounts"] as const;
 export const TOOL_SECTIONS = ["farm", "discover", "status", "updates", "servers", "monitor", "discord", "mods", "crashes", "debug"] as const;
 export type Section = (typeof MAIN_SECTIONS)[number] | (typeof TOOL_SECTIONS)[number];
 
 export const SECTION_VIEW: Record<Section, View> = {
+  mainAccount: "mainAccount",
   home: "dashboard",
   play: "launch",
   browse: "browse",
@@ -46,6 +48,7 @@ export const SECTION_VIEW: Record<Section, View> = {
   status: "status",
 };
 export const SECTION_ICON: Record<Section, IconName> = {
+  mainAccount: "star",
   home: "home",
   play: "play",
   browse: "globe",

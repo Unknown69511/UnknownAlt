@@ -26,7 +26,7 @@ export const AREAS: readonly AreaDef[] = [
     { ids: ["theme", "themes", "look", "lookShare", "accent", "corners", "background", "density", "tabLayout", "numberFormat"] },
   ] },
   { id: "accounts", label: "app.nav.accounts", icon: "accounts", groups: [
-    { ids: ["protectLogin", "protectMain", "signInWatch"] },
+    { ids: ["protectMain", "signInWatch"] },
   ] },
   { id: "performance", label: "performance.title", icon: "gauge", description: "settings.goal.lighterSay", groups: [
     { label: "performance.presets", ids: ["presets", "ultraAlts", "maxAlts", "balanced", "defaults"], panel: "presets" },

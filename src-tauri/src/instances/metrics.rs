@@ -4,7 +4,7 @@
 //! reads the client's memory (no VM_READ).
 
 use std::collections::{HashMap, HashSet};
-use std::sync::Mutex;
+use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::{FILETIME, HANDLE};
@@ -56,6 +56,7 @@ struct Last {
 
 /// The PC's last sample: when, what, and its CPU times (idle, kernel + user).
 type SystemSample = (Instant, SystemUsage, (u64, u64));
+type GpuSample = Option<(Instant, Usage)>;
 
 pub struct Sampler {
     last: Mutex<HashMap<String, Last>>,
@@ -64,7 +65,7 @@ pub struct Sampler {
     /// Opened on the first sample; stays None where Windows has no such counters.
     gpu: Mutex<Option<Option<Gpu>>>,
     /// The last GPU reading and when, for `GPU_CACHE`.
-    gpu_read: Mutex<Option<(Instant, Usage)>>,
+    gpu_read: Mutex<GpuSample>,
     /// For `system`.
     system: Mutex<Option<SystemSample>>,
 }
@@ -99,9 +100,9 @@ impl Sampler {
     fn clear_clients(&self, cache: &mut Option<(Instant, Vec<ClientMetrics>)>) {
         if cache.take().is_some() {
             *self.last.lock().unwrap_or_else(|e| e.into_inner()) = HashMap::new();
-            *self.gpu.lock().unwrap_or_else(|e| e.into_inner()) = None;
-            *self.gpu_read.lock().unwrap_or_else(|e| e.into_inner()) = None;
         }
+        *self.gpu.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        *self.gpu_read.lock().unwrap_or_else(|e| e.into_inner()) = None;
     }
 
     /// Metrics of the running clients (id, pid, start time, limits as `Tracker::clients`);
@@ -126,24 +127,8 @@ impl Sampler {
         let mut last = self.last.lock().unwrap_or_else(|e| e.into_inner());
         let active: HashSet<_> = clients.iter().map(|c| c.0.as_str()).collect();
         last.retain(|id, _| active.contains(id.as_str()));
-        let mut gpu = self.gpu.lock().unwrap_or_else(|e| e.into_inner());
-        let gpu = gpu.get_or_insert_with(Gpu::open);
-        // After opening the GPU counters, which can take seconds once: the cache lasts from here.
-        // Not from the end of the read: a poll every 2 s would then keep finding it still fresh.
         let began = Instant::now();
-        let mut gpu_read = self.gpu_read.lock().unwrap_or_else(|e| e.into_inner());
-        // The first read warms up the rate counters. A client without a GPU engine entry
-        // may be idle or minimized, which isn't a reason to reread PC-wide counters.
-        if !gpu_read.as_ref().is_some_and(|(at, usage)| {
-            let interval = if usage.pct.is_some() || gpu.is_none() { GPU_CACHE } else { CACHE };
-            at.elapsed() < interval
-        }) {
-            let usage = match gpu {
-                Some(g) => g.read(),
-                None => Usage { pct: None, mem_mb: None },
-            };
-            *gpu_read = Some((Instant::now(), usage));
-        }
+        let gpu_read = self.gpu_samples();
         let usage = &gpu_read.as_ref().expect("read above").1;
         // What the rates are measured from: when these values were read.
         let now = Instant::now();
@@ -173,6 +158,28 @@ impl Sampler {
         log::debug!("metrics: {} clients read in {read:?}", clients.len());
         *cache = Some((began + ttl(read), out.clone()));
         out
+    }
+
+    /// Shared by the dashboard and native overlay. Query Windows' expensive GPU counters only
+    /// once per interval even if both are showing.
+    fn gpu_samples(&self) -> MutexGuard<'_, GpuSample> {
+        let mut gpu = self.gpu.lock().unwrap_or_else(|e| e.into_inner());
+        let gpu = gpu.get_or_insert_with(Gpu::open);
+        let mut sample = self.gpu_read.lock().unwrap_or_else(|e| e.into_inner());
+        let fresh = sample.as_ref().is_some_and(|(at, usage)| {
+            at.elapsed() < if usage.pct.is_some() || gpu.is_none() { GPU_CACHE } else { CACHE }
+        });
+        if !fresh {
+            let usage = gpu.as_ref().map_or(Usage { pct: None, mem_mb: None }, Gpu::read);
+            *sample = Some((Instant::now(), usage));
+        }
+        sample
+    }
+
+    pub(crate) fn gpu_pct(&self, pid: u32) -> Option<f64> {
+        let sample = self.gpu_samples();
+        let usage = &sample.as_ref()?.1.pct;
+        Some(usage.as_ref()?.get(&pid).copied().unwrap_or(0.0).min(100.0))
     }
 }
 

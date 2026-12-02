@@ -49,8 +49,6 @@
   "A window can be 16 to 7680 pixels wide and 16 to 4320 high.": "Окно может быть от 16 до 7680 пикселей в ширину и от 16 до 4320 в высоту.",
   "Pick Fit or Tiny to see where the windows go.": "Выберите «По размеру» или «Мини», чтобы увидеть, куда встанут окна.",
   "Pick accounts to see where their windows go.": "Выберите аккаунты, чтобы увидеть, куда встанут их окна.",
-  "Turn on multi-instance first.": "Сначала включите мультиклиент.",
-  "A Roblox client that isn't in a game yet, or plays a Roblox user UnknownALT doesn't have, isn't shown in Overview.": "Клиент Roblox, который ещё не в игре или играет за пользователя Roblox, которого нет в UnknownALT, не показывается в Обзоре.",
   "Windows wouldn't give UnknownALT {key}: another app probably uses it. Pick another.": "Windows не дала UnknownALT {key}: вероятно, его использует другое приложение. Выберите другое.",
   "\"{k}\" isn't a key combination, like Ctrl+Shift+F12.": "\"{k}\" — не сочетание клавиш вроде Ctrl+Shift+F12.",
   "That client log is gone; Roblox deletes old logs.": "Этого журнала клиента больше нет; Roblox удаляет старые журналы.",

@@ -30,6 +30,8 @@ AppPublisher=UnknownALT
 VersionInfoProductName=UnknownALT
 AppPublisherURL=https://github.com/Unknown69511/UnknownAlt
 VersionInfoVersion={#AppNumVersion}
+VersionInfoTextVersion={#AppVersion}
+VersionInfoProductTextVersion={#AppVersion}
 ; Per-user: {autopf} is %LOCALAPPDATA%\Programs.
 DefaultDirName={autopf}\UnknownALT
 UsePreviousAppDir=yes

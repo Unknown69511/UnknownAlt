@@ -1,7 +1,7 @@
 import { useId, useState } from "react";
 import type { AccountSummary } from "../../api";
 import { useUpdateAccount } from "../../data";
-import { t } from "../../i18n";
+import { t, type Key } from "../../i18n";
 import { Button } from "../../ui/Button";
 import { Dialog } from "../../ui/Dialog";
 import { Input } from "../../ui/Field";
@@ -18,7 +18,7 @@ export function MainAccountMenuItem({ account }: { account: AccountSummary }) {
   );
 }
 
-export function MainAccountSection({ accounts, onAdd }: { accounts: AccountSummary[]; onAdd: () => void }) {
+export function MainAccountSection({ accounts, onAdd, heading = "accounts.main.title" }: { accounts: AccountSummary[]; onAdd: () => void; heading?: Key }) {
   const title = useId();
   const update = useUpdateAccount();
   const [open, setOpen] = useState(false);
@@ -38,10 +38,10 @@ export function MainAccountSection({ accounts, onAdd }: { accounts: AccountSumma
       <div className="flex flex-1 items-center gap-3 min-w-0">
         {main ? <Avatar account={main} size={36} /> : <Icon name="star" size={22} className="text-fg-2 flex-none" />}
         <div className="min-w-0">
-          <h2 id={title} className="section-title text-sm">{t("accounts.main.title")}</h2>
+          <h2 id={title} className="section-title text-sm">{t(heading)}</h2>
           {main ? (
             <div className="flex gap-2 items-center min-w-0">
-              <span className="text-sm text-fg-2 truncate" title={`@${main.username}`}>{accountName(main)}</span>
+              <span className="text-sm text-fg-2 truncate" title={`@${main.username}`}>{accountName(main) === main.username ? `@${main.username}` : `${accountName(main)} · @${main.username}`}</span>
               <MainBadge />
             </div>
           ) : <p className="text-sm text-fg-2">{t("accounts.main.empty")}</p>}

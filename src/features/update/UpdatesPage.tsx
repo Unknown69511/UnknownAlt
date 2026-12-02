@@ -6,6 +6,7 @@ import { readStored, writeStored } from "../../ui/stored";
 import { toastError } from "../../ui/Toast";
 import { useOwnedUpdate } from "./OwnedUpdate";
 import { Announcement } from "./Announcement";
+import { useMainGaming } from "../accounts/mainPlayActivity";
 import { notify } from "../notifications/store";
 
 const sources: Record<BulletinSource, string> = {
@@ -51,8 +52,9 @@ function initialRead(): string[] {
 }
 
 export function useAnnouncementFeed(enabled = true) {
+  const gaming = useMainGaming();
   return useQuery({ queryKey: ["updateBulletins"], enabled, queryFn: refreshFeed, placeholderData: cachedFeed,
-    staleTime: refreshEvery, refetchInterval: refreshEvery, refetchIntervalInBackground: true, retry: false });
+    staleTime: refreshEvery, refetchInterval: gaming ? false : refreshEvery, refetchIntervalInBackground: !gaming, retry: false });
 }
 
 export function UpdatesPage({ packageVersion, openedBulletin }: { packageVersion?: string; openedBulletin?: string }) {

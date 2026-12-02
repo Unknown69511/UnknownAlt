@@ -25,10 +25,12 @@ function Game({ placeId, onPick }: { placeId: number; onPick: (placeId: number) 
 /** The games the accounts played last (from the playtime UnknownAlt counts on this PC), newest first: a
  * click picks one. Nothing shows until a game was played. `skip`: a place already on show. `onMore`:
  * a way to the servers they were in ("Last played…"), there even when `skip` leaves no game. */
-export function RecentGames({ onPick, skip = null, onMore }: { onPick: (placeId: number) => void; skip?: number | null; onMore?: () => void }) {
+export function RecentGames({ onPick, skip = null, onMore, accountId }: { onPick: (placeId: number) => void; skip?: number | null; onMore?: () => void; accountId?: number }) {
   const rows = useQuery({ queryKey: ["playtime"], queryFn: api.playtimeList, staleTime: 60_000 }).data ?? [];
   const last = new Map<number, number>();
-  for (const r of rows) last.set(r.placeId, Math.max(last.get(r.placeId) ?? 0, r.lastPlayed));
+  for (const r of rows) {
+    if (accountId === undefined || accountId === r.accountId) last.set(r.placeId, Math.max(last.get(r.placeId) ?? 0, r.lastPlayed));
+  }
   const places = [...last].filter(([p]) => p !== skip).sort((a, b) => b[1] - a[1]).slice(0, SHOWN).map(([p]) => p);
   // Its own id: Play shows this, and so can the server browser it opens over itself.
   const labelId = useId();

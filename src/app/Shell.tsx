@@ -29,6 +29,7 @@ import { readStored, writeStored } from "../ui/stored";
 import { LiveActivities } from "./LiveActivities";
 import { useFollowedGameUpdates } from "../features/discover/store";
 import { useRobloxStatus } from "../features/discover/useRobloxStatus";
+import { useMainPlayActivity } from "../features/accounts/mainPlayActivity";
 import { useNotificationSources } from "../features/notifications/useNotificationSources";
 import { finishStartupNotices } from "../features/notifications/startup";
 import { MAIN_SECTIONS, requestNavigation, SECTION_ICON, SECTION_VIEW, SHORTCUT_VIEW, shortcutFor, TOOL_SECTIONS, useNavigationRequests, VIEW_NAME, type BrowseRequest, type Request, type Section, type View } from "./navigation";
@@ -43,6 +44,7 @@ const AccountsView = lazyView(() => import("../features/accounts/AccountsView"),
 const BrowseView = lazyView(() => import("../features/browse/BrowseView"), (m) => m.BrowseView);
 const DebugView = lazyView(() => import("../features/debug/DebugView"), (m) => m.DebugView);
 const DiscordView = lazyView(() => import("../features/discord/DiscordView"), (m) => m.DiscordView);
+const MainAccountView = lazyView(() => import("../features/accounts/MainAccountView"), (m) => m.MainAccountView);
 const LaunchView = lazyView(() => import("../features/launch/LaunchView"), (m) => m.LaunchView);
 const ModsView = lazyView(() => import("../features/mods/ModsView"), (m) => m.ModsView);
 const MonitorView = lazyView(() => import("../features/monitor/MonitorView"), (m) => m.MonitorView);
@@ -85,6 +87,7 @@ export function Shell({ vault, settings, islandSlot }: { vault: VaultStatus; set
   const nav = usePanelWidth("nav", 228, 180, 320);
   const qc = useQueryClient();
   const accounts = useAccounts();
+  useMainPlayActivity();
   useNotificationSources(accounts.data);
   const groups = useGroups();
   const instances = useInstances().data ?? [];
@@ -294,6 +297,10 @@ export function Shell({ vault, settings, islandSlot }: { vault: VaultStatus; set
   /** Opens Launch with these accounts picked; ones that can't launch (signed out, already
    * playing) are left out, and with none left nothing changes. */
   const launchAs = (ids: number[]) => {
+    if (ids.length === 1 && accounts.data?.some((a) => a.id === ids[0] && a.main)) {
+      go("mainAccount");
+      return;
+    }
     const live = new Set(instances.filter(isLive).map((i) => i.accountId));
     const valid = ids.filter((id) => !live.has(id) && accounts.data?.some((a) => a.id === id && a.status === "valid"));
     if (valid.length < ids.length) toast(t("app.leftOut", { count: ids.length - valid.length }));
@@ -380,6 +387,8 @@ export function Shell({ vault, settings, islandSlot }: { vault: VaultStatus; set
               onAccounts={showAll}
               onPickFavourite={pickFavourite}
             />
+          ) : view === "mainAccount" ? (
+            <MainAccountView accounts={accounts.data} onAdd={() => openAdd()} />
           ) : view === "accounts" ? (
             <AccountsView
               accounts={accounts.data}
@@ -396,7 +405,8 @@ export function Shell({ vault, settings, islandSlot }: { vault: VaultStatus; set
             />
           ) : view === "launch" ? (
             <LaunchView
-              accounts={accounts.data}
+              accounts={accounts.data.filter((a) => !a.main)}
+              mainAccounts={accounts.data}
               picked={picked}
               setPicked={setPicked}
               sameServer={sameServer}
@@ -414,7 +424,7 @@ export function Shell({ vault, settings, islandSlot }: { vault: VaultStatus; set
             <BrowseView accounts={accounts.data} ask={browseAsk} />
           ) : view === "servers" ? (
             <ServersView
-              accounts={accounts.data}
+              accounts={accounts.data.filter((a) => !a.main)}
               picked={picked}
               setPicked={setPicked}
               place={serversPlace}

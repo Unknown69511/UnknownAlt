@@ -16,10 +16,20 @@ export function stableVersion(value) {
   return value;
 }
 
+export function buildVersion(value) {
+  const [core, beta, extra] = String(value).split('-beta.');
+  stableVersion(core);
+  if (extra !== undefined || (beta !== undefined && !/^[1-9][0-9]{0,8}$/.test(beta))) throw new Error('Internal versions use X.Y.Z-beta.N.');
+  return value;
+}
+
 export function newerVersion(next, current) {
-  const a = stableVersion(next).split(".").map(BigInt);
-  const b = stableVersion(current).split(".").map(BigInt);
-  for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i];
+  const parts = value => {
+    const [core, beta] = buildVersion(value).split('-beta.');
+    return [...core.split('.').map(BigInt), beta ? BigInt(beta) : 1000000000n];
+  };
+  const a = parts(next), b = parts(current);
+  for (let i = 0; i < 4; i++) if (a[i] !== b[i]) return a[i] > b[i];
   return false;
 }
 
@@ -136,17 +146,20 @@ export function projectVersion(root) {
   const cargoLock = fs.readFileSync(path.join(root, "src-tauri/Cargo.lock"), "utf8").match(/\[\[package\]\]\r?\nname = "unknownalt"\r?\nversion = "([^"]+)"/)?.[1];
   const versions = [pkg.version, lock.version, lock.packages?.[""]?.version, tauri.version, cargo, cargoLock];
   if (!versions.every(v => v === versions[0])) throw new Error("Version fields disagree in package/Cargo/Tauri metadata. Run release-version.mjs first.");
-  return stableVersion(versions[0]);
+  return buildVersion(versions[0]);
 }
 
 export function readChannel(root, file = "src-tauri/update-channel.json") {
   return validateChannel(JSON.parse(fs.readFileSync(path.resolve(root, file), "utf8")));
 }
 
-export function setProjectVersion(root, next) {
-  stableVersion(next);
+export function setProjectVersion(root, next, { migrateLocal = false } = {}) {
+  buildVersion(next);
   const current = projectVersion(root);
-  if (!newerVersion(next, current)) throw new Error(`New version must be greater than ${current}.`);
+  // These three versions were local installs only. Their public numbering starts again at the
+  // first available release, ahead of its beta builds. Signed updates still reject a downgrade.
+  const legacyLocal = migrateLocal && ['1.2.22', '1.2.23', '1.2.24'].includes(current) && /^1\.2\.22-beta\.[1-9][0-9]*$/.test(next);
+  if (!legacyLocal && !newerVersion(next, current)) throw new Error(`New version must be greater than ${current}.`);
   const updates = new Map();
   for (const file of ["package.json", "package-lock.json", "src-tauri/tauri.conf.json"]) {
     const value = JSON.parse(fs.readFileSync(path.join(root, file), "utf8"));
@@ -173,7 +186,9 @@ export function assertReleaseAdvance(next, latestTag) {
   stableVersion(next);
   if (latestTag === null) return;
   if (typeof latestTag !== "string" || !latestTag.startsWith("v")) throw new Error("Existing latest release has an unexpected tag; review it before publishing.");
-  if (!newerVersion(next, latestTag.slice(1))) throw new Error(`Release version ${next} must be newer than ${latestTag}. Published updates cannot be replaced or downgraded.`);
+  const [major, minor, patch] = stableVersion(latestTag.slice(1)).split('.').map(Number);
+  const allowed = [`${major}.${minor}.${patch + 1}`, `${major}.${minor + 1}.0`, `${major + 1}.0.0`];
+  if (!allowed.includes(next)) throw new Error(`Release version ${next} is not sequential after ${latestTag}. Next patch: ${allowed[0]}.`);
 }
 
 export function options(argv) {

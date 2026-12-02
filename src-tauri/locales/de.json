@@ -49,8 +49,6 @@
   "A window can be 16 to 7680 pixels wide and 16 to 4320 high.": "Ein Fenster kann 16 bis 7680 Pixel breit und 16 bis 4320 hoch sein.",
   "Pick Fit or Tiny to see where the windows go.": "Wähle Passend oder Winzig, um zu sehen, wohin die Fenster kommen.",
   "Pick accounts to see where their windows go.": "Wähle Konten, um zu sehen, wohin ihre Fenster kommen.",
-  "Turn on multi-instance first.": "Schalte zuerst Multi-Instanz ein.",
-  "A Roblox client that isn't in a game yet, or plays a Roblox user UnknownALT doesn't have, isn't shown in Overview.": "Ein Roblox-Client, der noch in keinem Spiel ist oder einen Roblox-Nutzer spielt, den UnknownALT nicht hat, wird in der Übersicht nicht angezeigt.",
   "Windows wouldn't give UnknownALT {key}: another app probably uses it. Pick another.": "Windows hat UnknownALT {key} nicht gegeben: Wahrscheinlich nutzt eine andere App sie. Wähle eine andere.",
   "\"{k}\" isn't a key combination, like Ctrl+Shift+F12.": "„{k}“ ist keine Tastenkombination wie Ctrl+Shift+F12.",
   "That client log is gone; Roblox deletes old logs.": "Dieses Client-Log ist weg; Roblox löscht alte Logs.",

@@ -32,7 +32,7 @@ pub fn spawn(app: AppHandle) {
 /// one that died is marked, and told to Discord). False when it didn't run now.
 async fn sign_ins(app: &AppHandle) -> bool {
     let s = app.state::<App>();
-    if !s.db.settings().is_ok_and(|v| v.sign_in_watch) || s.vault.is_locked() || s.bulk.any_busy() {
+    if !s.db.settings().is_ok_and(|v| v.sign_in_watch) || s.vault.is_locked() || s.bulk.any_busy() || crate::main_play::quiet(&s) {
         return false;
     }
     // Not one checked a moment ago (the Accounts list checks once when it first shows).

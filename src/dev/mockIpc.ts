@@ -16,6 +16,12 @@
 // Idle reminder status is derived from the mock client, account and app settings.
 // Discord: any discord.com webhook URL is accepted; one whose token contains "deleted" fails the test.
 import { emit } from "@tauri-apps/api/event";
+const mainPlayAccounts = new Map<number, import("../features/accounts/mainPlayTypes").MainPlayState>();
+function mainPlay(id: number) {
+  if (!mainPlayAccounts.has(id)) mainPlayAccounts.set(id, [{gaming:false,protection:true,overlay:false,corner:"topRight"},[]]);
+  return mainPlayAccounts.get(id)!;
+}
+const mainPrefs = new Map<number, import("../bindings/MainPrefs").MainPrefs>();
 let mockFarm: { priorityAccount: number | null; localAlerts: boolean } = { priorityAccount: null, localAlerts: true };
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import type {
@@ -223,10 +229,10 @@ const instancesChanged = () => {
   mirrorBatch();
 };
 const multiStatus = (): MultiInstanceStatus => {
-  const blockedBy = lockHeld ? [] : [...(strangerRunning ? [9120] : []), ...instances.filter((i) => i.state !== "exited").map((i) => i.pid)];
-  const message = !settings.multiInstance || lockHeld ? null
-    : blockedBy.length ? "Roblox is already running. Close it (including its tray icon) to run several clients."
-    : "Multi-instance isn't active yet. Turn it off and on again to retry.";
+  const blockedBy = strangerRunning ? [9120] : [];
+  const message = strangerRunning ? "A regular Roblox window is using this Windows session. This launch was blocked to protect its sign-in."
+    : !lockHeld && instances.some((i) => i.state !== "exited") ? "An UnknownALT-managed Roblox client is already running with the single-client lock."
+    : null;
   return { enabled: settings.multiInstance, active: lockHeld, protectSharedLogin: settings.protectSharedLogin, blockedBy, message };
 };
 // A client launched without the lock owns Roblox's singleton event; clients started under the
@@ -511,10 +517,10 @@ function share(q: Map<string, string>): ParsedInput {
 }
 
 const FRIENDS: JoinCandidate[] = [
-  { userId: 1203994411, username: "skyrunner_k", displayName: "Kai", accountId: null, presence: SKY },
+  { userId: 1203994411, username: "skyrunner_k", displayName: "Kai", accountId: null, avatarUrl: null, presence: SKY },
   // In a game, but Roblox hides which server: picking this one follows.
-  { userId: 998120347, username: "mossy_bricks", displayName: "Moss", accountId: null, presence: { ...OBBY, placeId: null, gameId: null } },
-  { userId: 3001772200, username: "lunatrades", displayName: "Luna", accountId: null, presence: plain("online", "Website") },
+  { userId: 998120347, username: "mossy_bricks", displayName: "Moss", accountId: null, avatarUrl: null, presence: { ...OBBY, placeId: null, gameId: null } },
+  { userId: 3001772200, username: "lunatrades", displayName: "Luna", accountId: null, avatarUrl: null, presence: plain("online", "Website") },
 ];
 
 const favSeed: [string, LaunchTarget, number[]][] = [
@@ -1101,9 +1107,12 @@ async function handle(cmd: string, args: Args): Promise<unknown> {
     case "join_candidates": {
       await sleep(500);
       if (!find(args.accountId)) return fail("notFound", "Not found.");
+      if (args.friendsOnly) return structuredClone(FRIENDS.map((friend) => friend.username === "mossy_bricks"
+        ? { ...friend, presence: { ...friend.presence, rootPlaceId: null, universeId: null } }
+        : friend));
       const mine = accounts
         .filter((a) => a.id !== args.accountId && a.status === "valid")
-        .map((a): JoinCandidate => ({ userId: a.userId, username: a.username, displayName: a.displayName, accountId: a.id, presence: presenceOf(a) }));
+        .map((a): JoinCandidate => ({ userId: a.userId, username: a.username, displayName: a.displayName, accountId: a.id, avatarUrl: null, presence: presenceOf(a) }));
       return structuredClone([...FRIENDS, ...mine]);
     }
 
@@ -1493,6 +1502,17 @@ async function handle(cmd: string, args: Args): Promise<unknown> {
     case "native_notification": return;
     case "friend_request_counts": return [];
     case "roblox_service_status": return { current: null, historyHtml: null, checkedAt: Date.now() };
+    case "main_play_get": return structuredClone(mainPlay(args.accountId));
+    case "main_play_options": mainPlay(args.accountId)[0] = args.value; return null;
+    case "main_game_save": {
+      const state = mainPlay(args.accountId);
+      state[1] = state[1].filter((p) => p.universeId !== args.universeId);
+      if (args.profile) state[1].push(args.profile);
+      return null;
+    }
+    case "main_play_quiet": return false;
+    case "main_prefs": return mainPrefs.get(args.accountId) ?? { profile: "robloxDefaults", custom: { fps: 360, graphics: 10, priority: "high", cpuCap: 0, monitor: "", windowMode: "native", width: 0, height: 0 }, volume: 100, muted: false, smartPriority: false };
+    case "main_save_prefs": mainPrefs.set(args.accountId, args.settings); return true;
     case "farm_status": return { settings: mockFarm, usage: null };
     case "farm_configure": mockFarm = args.settings as typeof mockFarm; return;
     case "farm_audio": return { sessions: 0, volume: 100, muted: false };

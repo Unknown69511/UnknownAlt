@@ -15,10 +15,11 @@ use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::{COLORREF, HWND, RECT};
+use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow};
 use windows::Win32::UI::WindowsAndMessaging::{
     GWL_EXSTYLE, GWL_STYLE, GetClientRect, GetForegroundWindow, GetWindowLongPtrW, GetWindowPlacement, GetWindowRect, HWND_TOP, IsIconic, IsZoomed, LWA_ALPHA,
     SWP_ASYNCWINDOWPOS, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SW_SHOWMAXIMIZED, SW_SHOWMINIMIZED, SW_SHOWMINNOACTIVE,
-    SW_SHOWNOACTIVATE, SetLayeredWindowAttributes, SetWindowLongPtrW, SetWindowPlacement, SetWindowPos, ShowWindow, ShowWindowAsync, WINDOWPLACEMENT,
+    SW_RESTORE, SW_SHOWNOACTIVATE, SetLayeredWindowAttributes, SetWindowLongPtrW, SetWindowPlacement, SetWindowPos, ShowWindow, ShowWindowAsync, WINDOWPLACEMENT,
     WPF_RESTORETOMAXIMIZED, WS_CAPTION, WS_EX_LAYERED, WS_EX_TRANSPARENT, WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_OVERLAPPEDWINDOW, WS_POPUP, WS_SYSMENU,
     WS_THICKFRAME,
 };
@@ -463,6 +464,67 @@ pub fn style_of(hwnd: HWND) -> isize {
 pub fn set_style(hwnd: HWND, style: isize) {
     // SAFETY: changes one top-level window's style; it answers with a message, as to a theme change.
     unsafe { SetWindowLongPtrW(hwnd, GWL_STYLE, style) };
+}
+
+/// Applies the Main Account's own layout to its newly joined client.
+pub(crate) fn main_layout(app: &tauri::AppHandle, pid: u32, started: u64, prefs: &crate::main_mode::MainTuning) -> Result<()> {
+    use crate::main_mode::MainWindowMode::*;
+    let mode = prefs.window_mode;
+    if mode == Native && prefs.monitor.is_empty() && prefs.width == 0 { return Ok(()); }
+    if process::start_time(pid) != Some(started) { return Err(AppError::NotFound); }
+    let hwnd = window_to_change(pid)?;
+    let rect = |r: RECT| (r.left, r.top, r.right - r.left, r.bottom - r.top);
+    let explicit = if prefs.monitor.is_empty() { None } else {
+        app.available_monitors().ok().into_iter().flatten().find(|m| m.name() == Some(&prefs.monitor))
+            .map(|m| {
+                let work = m.work_area();
+                ((m.position().x, m.position().y, m.size().width as i32, m.size().height as i32),
+                    (work.position.x, work.position.y, work.size.width as i32, work.size.height as i32))
+            })
+    };
+    let (full, work) = if let Some(area) = explicit { area } else {
+        let mut m = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+        // SAFETY: the HWND is the selected client's top-level window and the buffer is initialized.
+        if !unsafe { GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &mut m) }.as_bool() {
+            return Err(AppError::Internal("Could not locate the Main Account window's monitor.".into()));
+        }
+        (rect(m.rcMonitor), rect(m.rcWork))
+    };
+    let mut current = RECT::default();
+    // SAFETY: this HWND is the Main Account's window; reads and writes only its window state.
+    unsafe { GetWindowRect(hwnd, &mut current) }.map_err(|e| AppError::Internal(e.message()))?;
+    if process::start_time(pid) != Some(started) { return Err(AppError::NotFound); }
+    let maximized = unsafe { IsZoomed(hwnd) }.as_bool();
+    if maximized || unsafe { IsIconic(hwnd) }.as_bool() {
+        let _ = unsafe { ShowWindowAsync(hwnd, SW_RESTORE) };
+    }
+    let original = style_of(hwnd);
+    let style = match mode {
+        Borderless => borderless(original as u32),
+        Windowed | Maximized => (original as u32 & !WS_POPUP.0) | WS_OVERLAPPEDWINDOW.0,
+        Native => original as u32,
+    };
+    let (x, y, w, h) = if mode == Borderless {
+        full
+    } else {
+        let (x, y, bound_w, bound_h) = work;
+        let (frame_w, frame_h) = frame_of(pid).unwrap_or_default();
+        let (_, _, old_w, old_h) = rect(current);
+        let sized = prefs.width != 0 && (mode == Windowed || mode == Native);
+        let w = (if sized { prefs.width as i32 + frame_w } else { old_w }).clamp(1, bound_w.max(1));
+        let h = (if sized { prefs.height as i32 + frame_h } else { old_h }).clamp(1, bound_h.max(1));
+        (x + (bound_w - w) / 2, y + (bound_h - h) / 2, w, h)
+    };
+    set_style(hwnd, style as isize);
+    // SAFETY: only the checked Main Account window is resized.
+    if let Err(error) = unsafe { SetWindowPos(hwnd, None, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED) } {
+        set_style(hwnd, original);
+        return Err(AppError::Internal(error.message()));
+    }
+    if mode == Maximized || (mode == Native && maximized && prefs.width == 0) {
+        let _ = unsafe { ShowWindowAsync(hwnd, SW_SHOWMAXIMIZED) };
+    }
+    Ok(())
 }
 
 /// Sets a window to `rect` (x, y, width, height; `keep_place`: only the size), below the minimum

@@ -78,7 +78,9 @@ export function ReviewDialog({ profile, settings, facts, onApplied, onClose }: {
   const s = base.settings;
   const chosen = scope === "chosen";
   const own = profile ? perClient(profile) : {};
-  const targets = base.accounts.filter((a) => picked.includes(a.id));
+  const alts = base.accounts.filter((a) => !a.main);
+  const mainId = accounts.find((a) => a.main)?.id;
+  const targets = alts.filter((a) => a.id !== mainId && picked.includes(a.id));
   // The rows arrive one after another as the dialog opens.
   useLayoutEffect(() => {
     if (profile) list.current?.querySelectorAll("[data-rise]").forEach((el, i) => riseIn(el, i));
@@ -95,13 +97,13 @@ export function ReviewDialog({ profile, settings, facts, onApplied, onClose }: {
   // A profile's FPS cap is what its clients get: an account's own looser one would win over it at launch.
   const cap = profile?.fpsCap;
   const looser = (c: number | null) => typeof cap === "number" && !!c && (cap === 0 || c > cap);
-  const clearing = (chosen ? targets : base.accounts).filter((a) => looser(a.fpsCap));
+  const clearing = (chosen ? targets : alts).filter((a) => a.id !== mainId && looser(a.fpsCap));
   if (clearing.length) changes.push({ label: t("performance.accountCaps"), from: ownCaps(clearing), to: t("performance.capsCleared") });
   // A group's cap wins over Settings' too, but not over a chosen account's own profile.
   const clearingGroups = chosen ? [] : base.groups.filter((g) => looser(g.defaults.fpsCap));
   if (clearingGroups.length) changes.push({ label: t("performance.groupCaps"), from: fmtList(clearingGroups.map((g) => `${g.name} (${g.defaults.fpsCap})`)), to: t("performance.capsCleared") });
   // Windows change now; what a client reads at its start waits for its next launch.
-  const running = (useInstances().data ?? []).filter((i) => isLive(i) && (!chosen || picked.includes(i.accountId)));
+  const running = (useInstances().data ?? []).filter((i) => isLive(i) && i.accountId !== mainId && (!chosen || picked.includes(i.accountId)));
   // One still loading gets these when it reaches a game.
   const asRun = useRunAccounts() ?? [];
   const reshape = running.filter((i) => !i.held && i.state === "inGame" && !asRun.find((a) => a.id === i.accountId)?.fullQuality);
@@ -184,7 +186,7 @@ export function ReviewDialog({ profile, settings, facts, onApplied, onClose }: {
               className="self-center"
             />
           )}
-          {chosen && <AccountPicker variant="list" accounts={base.accounts} picked={picked} onPicked={setPicked} label={t("performance.scopeChosen")} />}
+          {chosen && <AccountPicker variant="list" accounts={alts} picked={picked} onPicked={setPicked} label={t("performance.scopeChosen")} />}
           <p className="text-fg-2" data-rise>{t(changes.length ? "performance.reviewIntro" : "performance.profileSame")}</p>
           {changes.length > 0 && (
             <ul className="perf-diff">

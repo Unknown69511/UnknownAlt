@@ -8,4 +8,4 @@ export type JoinCandidate = { userId: number, username: string, displayName: str
 /**
  * Set when this is one of the stored accounts.
  */
-accountId: number | null, presence: Presence, };
+accountId: number | null, avatarUrl: string | null, presence: Presence, };

@@ -588,7 +588,9 @@ impl Db {
     /// The account as its clients are run and told about: what it doesn't set itself comes from its
     /// groups (`with_group_defaults`). `NotFound` if missing.
     pub fn effective(&self, id: i64) -> Result<AccountSummary> {
-        Ok(with_group_defaults(self.account(id)?, &self.groups()?))
+        let account = self.account(id)?;
+        if account.main { return Ok(account); }
+        Ok(with_group_defaults(account, &self.groups()?))
     }
 
     /// Removes the group, also from the favourites that name it: SQLite gives its id to the next
@@ -642,7 +644,7 @@ impl Db {
             return Ok(0);
         }
         let sql = format!(
-            "UPDATE accounts SET {}, updated_at = ?2 WHERE id IN (SELECT account_id FROM account_groups WHERE group_id = ?1)",
+            "UPDATE accounts SET {}, updated_at = ?2 WHERE id IN (SELECT account_id FROM account_groups WHERE group_id = ?1) AND is_main = 0",
             sets.join(", ")
         );
         let n = self.conn().execute(&sql, params![group_id, now_ms()])?;

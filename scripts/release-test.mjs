@@ -60,6 +60,10 @@ assert.equal(newerVersion("2.0.0", "1.999.999"), true);
 assert.equal(newerVersion("1.1.0", "1.1.0"), false);
 assert.equal(newerVersion("1.0.9", "1.1.0"), false);
 assert.doesNotThrow(() => assertReleaseAdvance("1.1.1", "v1.1.0"));
+assert.throws(() => assertReleaseAdvance("1.1.2", "v1.1.0"));
+assert.throws(() => assertReleaseAdvance("1.1.1-beta.1", "v1.1.0"));
+assert.ok(newerVersion("1.1.1", "1.1.1-beta.2"));
+assert.ok(newerVersion("1.1.1-beta.10", "1.1.1-beta.2"));
 assert.doesNotThrow(() => assertReleaseAdvance("1.1.0", null));
 assert.throws(() => assertReleaseAdvance("1.1.0", "v1.1.0"));
 assert.throws(() => assertReleaseAdvance("1.1.0", "v2.0.0"));
@@ -71,7 +75,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const tempRoot = path.resolve(root, "..");
 const temp = fs.mkdtempSync(path.join(tempRoot, "release-tests-"));
 try {
-  const version = projectVersion(root);
+  const version = stableVersion(projectVersion(root).split('-beta.')[0]);
   const input = path.join(temp, installerName(version));
   const channelFile = path.join(temp, "channel.json");
   const output = path.join(temp, "signed");
@@ -81,12 +85,17 @@ try {
     encoding: "utf8", env: { ...process.env, UNKNOWNALT_UPDATE_PRIVATE_KEY: pem, GITHUB_REPOSITORY: `${channel.owner}/${channel.repository}` },
   });
   const signed = run(key, output);
-  assert.equal(signed.status, 0, signed.stderr);
+  if (projectVersion(root).includes('-beta.')) {
+    assert.notEqual(signed.status, 0, 'Internal builds must be rejected by the release signer.');
+    assert.equal(fs.existsSync(path.join(output, SIGNATURE_NAME)), false);
+  } else {
+    assert.equal(signed.status, 0, signed.stderr);
   const published = fs.readFileSync(path.join(output, MANIFEST_NAME));
   const parsed = validateManifest(JSON.parse(published), channel);
   assert.equal(parsed.version, version);
   assert.equal(verifyManifestSignature(published, fs.readFileSync(path.join(output, SIGNATURE_NAME), "utf8"), channel), true);
-  assert.equal(verifyInstaller(payload, parsed), true);
+    assert.equal(verifyInstaller(payload, parsed), true);
+  }
   const refused = run(other.privateKey.export({ type: "pkcs8", format: "pem" }), path.join(temp, "refused"));
   assert.notEqual(refused.status, 0);
   assert.equal(fs.existsSync(path.join(temp, "refused", SIGNATURE_NAME)), false);
@@ -104,7 +113,10 @@ try {
   assert.equal(JSON.parse(fs.readFileSync(path.join(fixture, "package-lock.json"))).packages["node_modules/other"].version, "1.9.9");
   assert.throws(() => setProjectVersion(fixture, "1.2.3"));
   assert.throws(() => setProjectVersion(fixture, "1.2.2"));
-  const damaged = JSON.parse(fs.readFileSync(path.join(fixture, "package.json"))); damaged.version = "1.2.4";
+  assert.equal(setProjectVersion(fixture, '1.2.4-beta.1'), '1.2.3');
+  assert.equal(setProjectVersion(fixture, '1.2.4-beta.2'), '1.2.4-beta.1');
+  assert.equal(setProjectVersion(fixture, '1.2.4'), '1.2.4-beta.2');
+  const damaged = JSON.parse(fs.readFileSync(path.join(fixture, "package.json"))); damaged.version = "1.2.5";
   fs.writeFileSync(path.join(fixture, "package.json"), JSON.stringify(damaged));
   assert.throws(() => projectVersion(fixture));
 } finally {

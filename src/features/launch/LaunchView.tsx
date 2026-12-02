@@ -93,8 +93,9 @@ function Option({ id, label, hint, more, children, below }: { id: string; label:
 type Chip = { key: string; text: string; edit?: string };
 
 /** Play: who plays (left), where and the launch (right). Two columns when there is room, else stacked. */
-export function LaunchView({ accounts, picked, setPicked, sameServer, setSameServer, draft, setDraft, onAdd, onServers, onPickFavourite, onHome, onAccounts, onSettings }: {
+export function LaunchView({ accounts, mainAccounts, picked, setPicked, sameServer, setSameServer, draft, setDraft, onAdd, onServers, onPickFavourite, onHome, onAccounts, onSettings }: {
   accounts: AccountSummary[];
+  mainAccounts: AccountSummary[];
   picked: number[];
   setPicked: Dispatch<SetStateAction<number[]>>;
   sameServer: SameServer;
@@ -150,7 +151,7 @@ export function LaunchView({ accounts, picked, setPicked, sameServer, setSameSer
   const asker = account ?? accounts.find((a) => a.status === "valid") ?? null;
   const bulk = chosen.length > 1;
   // An untracked Roblox already running (e.g. started from the browser) holds Roblox's singleton lock.
-  const untracked = !!multi && !multi.active && multi.blockedBy.length > 0;
+  const untracked = !!multi?.blockedBy.length;
   // Without multi-instance active, one more client ends either a tracked running client or an untracked Roblox.
   const replaces = !bulk && !!account && (instances.some((i) => isRunning(i) && i.accountId !== account.id) || untracked);
   // Stacked, a Who with picks folds into one line until opened, so Where and Play are in reach.
@@ -179,7 +180,7 @@ export function LaunchView({ accounts, picked, setPicked, sameServer, setSameSer
   const fav = draft.favId === null ? undefined : favourites.data?.find((f) => f.id === draft.favId);
   const pub = publicBlock(network, settings);
   // Turned on but held up by a Roblox already running: another client would still replace it.
-  const blocked = pub ?? launchBlocked(bulk || (replaces && !!multi?.enabled), multi, batch);
+  const blocked = pub ?? launchBlocked(bulk || replaces, multi, batch);
   // The button's own line says what no notice beside it already does (multi-instance and playing
   // accounts have their notices, with the way out); pressing it says that too.
   const reason = pub ?? (batch && !batch.done ? t("launch.batchRunning") : null);
@@ -274,7 +275,7 @@ export function LaunchView({ accounts, picked, setPicked, sameServer, setSameSer
     <main className="scroll flex-1 min-w-0 page pb-0">
       <div ref={root} className="play" data-wide={wide || undefined}>
         <h1 className="page-title">{t("app.nav.launch")}</h1>
-        <MainAccountSection accounts={accounts} onAdd={onAdd} />
+        <MainAccountSection accounts={mainAccounts} onAdd={onAdd} />
         <div className="play-grid">
           <section aria-labelledby="play-who" className="panel play-col play-who">
             <div className="play-head">

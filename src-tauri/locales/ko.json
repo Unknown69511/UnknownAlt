@@ -49,8 +49,6 @@
   "A window can be 16 to 7680 pixels wide and 16 to 4320 high.": "창 크기는 너비 16~7680, 높이 16~4320 픽셀이어야 해요.",
   "Pick Fit or Tiny to see where the windows go.": "창이 어디에 놓일지 보려면 맞춤이나 작게를 고르세요.",
   "Pick accounts to see where their windows go.": "창이 어디에 놓일지 보려면 계정을 고르세요.",
-  "Turn on multi-instance first.": "먼저 다중 인스턴스를 켜세요.",
-  "A Roblox client that isn't in a game yet, or plays a Roblox user UnknownALT doesn't have, isn't shown in Overview.": "아직 게임에 들어가지 않았거나 UnknownALT에 없는 Roblox 사용자로 플레이 중인 Roblox 클라이언트는 개요에 표시되지 않습니다.",
   "Windows wouldn't give UnknownALT {key}: another app probably uses it. Pick another.": "Windows가 UnknownALT에 {key}을(를) 내주지 않았어요. 다른 앱이 쓰는 것 같으니 다른 키를 고르세요.",
   "\"{k}\" isn't a key combination, like Ctrl+Shift+F12.": "\"{k}\"은(는) 키 조합이 아니에요. Ctrl+Shift+F12처럼 입력하세요.",
   "That client log is gone; Roblox deletes old logs.": "그 클라이언트 로그는 사라졌어요. Roblox는 오래된 로그를 삭제해요.",

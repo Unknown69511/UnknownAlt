@@ -484,6 +484,8 @@ pub fn accounts_reorder(app: AppHandle, s: State<'_, App>, ids: Vec<i64>) -> Res
 pub fn accounts_remove(app: AppHandle, s: State<'_, App>, ids: Vec<i64>) -> Result<()> {
     unlocked(&s)?;
     not_too_many(&ids)?;
+    let main = s.db.main_account_id()?;
+    let ids = if ids.len() > 1 { ids.into_iter().filter(|&id| Some(id) != main).collect() } else { ids };
     s.db.remove_accounts(&ids)?;
     accounts_changed(&app);
     // Off this thread: Browse, open as one of them, closes first, and removal retries for seconds.
@@ -1173,7 +1175,7 @@ pub(crate) fn track(s: &App, info: &LaunchInfo, target: LaunchTarget, played: bo
     // What was last set on one of the account's clients is this one's too (a rejoin or restart
     // comes through here as well), else what its groups give: the limiter gives it them once its
     // process is found.
-    if let Some(p) = s.db.effective(info.account_id).ok().and_then(|a| a.client_limits) {
+    if let Some(p) = s.db.effective(info.account_id).ok().filter(|a| !a.main).and_then(|a| a.client_limits) {
         s.tracker.set_limits(&instance.id, p.limits);
         s.tracker.set_anti_afk(&instance.id, p.anti_afk);
     }
@@ -1258,12 +1260,19 @@ pub(crate) async fn launch_tracked(
         s.bulk.release(slot);
         return Err(killed());
     }
-    if let Err(e) = crate::management::wait(s, admission_epoch, || s.bulk.kills() != kills || cancelled()).await {
+    if let Err(e) = crate::management::wait(s, account_id, admission_epoch, || s.bulk.kills() != kills || cancelled()).await {
         s.bulk.release(slot); return Err(e);
     }
     retake_multi(s, &v);
+    if let Err(e) = check_client_sessions(s, account_id) {
+        s.bulk.release(slot);
+        return Err(e);
+    }
     // Holds the shared files until the client is tracked (the poll releases them when idle).
-    let launching = s.multi.launching(v.multi_instance && v.protect_shared_login);
+    let launching = match s.multi.launching() {
+        Ok(guard) => guard,
+        Err(e) => { s.bulk.release(slot); return Err(e); }
+    };
     let info = match crate::launcher::launch(s, account_id, &target, fps_cap, admission_epoch, kills, batch_id).await {
         Ok(info) => info,
         Err(e) => {
@@ -1307,7 +1316,9 @@ pub fn notice(app: &AppHandle, error: bool, message: impl Into<String>) {
     } else {
         log::info!("notice: {message}");
     }
-    let _ = app.emit("app://notice", Notice { error, message });
+    if error || !app.try_state::<App>().is_some_and(|s| crate::main_play::quiet(&s)) {
+        let _ = app.emit("app://notice", Notice { error, message });
+    }
 }
 
 /// The Roblox client UnknownALT would start (`launcher::client::find`; not installed → path None),
@@ -2337,12 +2348,14 @@ pub async fn instance_move(
     if let Some(why) = crate::network::blocked(&s) {
         return Err(AppError::Wait(why));
     }
+    retake_multi(&s, &s.db.settings()?);
+    check_client_sessions(&s, inst.account_id)?;
     let target = hop_target(&s, &inst, target).await?;
     if let Some(why) = crate::launcher::update::update_hold(&s, 1).await {
         return Err(AppError::Wait(why));
     }
     crate::launcher::launch_check(&s, inst.account_id, &target).await?;
-    crate::management::wait(&s,s.management.epoch(),|| s.bulk.kills() != kills).await?;
+    crate::management::wait(&s,inst.account_id,s.management.epoch(),|| s.bulk.kills() != kills).await?;
     s.tracker.end_relaunch(&id);
     if let Some(pid) = s.tracker.mark_closing(&id) {
         if let Err(e) = close_all(vec![pid], false, grace(&s)).await?.pop().unwrap_or(Ok(())) {
@@ -2361,6 +2374,43 @@ pub async fn instance_move(
     }
     log::info!("moving account {} from instance {id}", inst.account_id);
     Ok(launch_tracked(&app, &s, inst.account_id, target, None, fps_cap.or(inst.fps_cap), false).await?.0)
+}
+
+pub(crate) fn desktop_conflicts(s: &App) -> Vec<u32> {
+    use crate::instances::process;
+    let known = s.tracker.clients();
+    let mut outside: Vec<u32> = process::roblox_processes().into_iter()
+        .filter(|p| !known.iter().any(|(_, pid, time, _)| (*pid, *time) == (p.pid, p.start_time)))
+        .map(|p| p.pid).chain(process::unreadable_roblox_pids())
+        .filter(|pid| process::in_current_session(*pid)).collect();
+    outside.sort_unstable();
+    outside.dedup();
+    outside
+}
+
+const DESKTOP_CONFLICT: &str = "A regular Roblox window is using this Windows session. This launch was blocked to protect its sign-in.";
+const MANAGED_CONFLICT: &str = "An UnknownALT-managed Roblox client is already running with the single-client lock. Keep that game open, or exit it yourself before starting another client.";
+
+pub(crate) fn check_client_sessions(s: &App, account_id: i64) -> Result<()> {
+    if !desktop_conflicts(s).is_empty() { return Err(AppError::Busy(DESKTOP_CONFLICT.into())); }
+    if !s.multi.is_active() && s.tracker.list().iter().any(|i| {
+        i.state != InstanceState::Exited && i.account_id != account_id
+    }) {
+        return Err(AppError::Busy(MANAGED_CONFLICT.into()));
+    }
+    Ok(())
+}
+
+fn session_status(s: &App, enabled: bool) -> MultiInstanceStatus {
+    let outside = desktop_conflicts(s);
+    let mut status = s.multi.status(enabled, true);
+    status.blocked_by = outside;
+    if !status.blocked_by.is_empty() {
+        status.message = Some(DESKTOP_CONFLICT.into());
+    } else if !status.active && s.tracker.any_running() {
+        status.message = Some(MANAGED_CONFLICT.into());
+    }
+    status
 }
 
 /// Where `instance_move` sends `inst`: the smallest other public server when `target` is the game
@@ -2411,11 +2461,16 @@ pub async fn instances_close_all(s: State<'_, App>) -> Result<()> {
 
 /// Asks every running client to close (also the tray's "Close all clients").
 pub(crate) async fn close_running(s: &App) -> Result<()> {
-    s.tracker.cancel_relaunches();
-    let running: Vec<Instance> = s.tracker.list().into_iter().filter(|i| i.state != InstanceState::Exited).collect();
+    close_alts(s, false).await
+}
+
+async fn close_alts(s: &App, force: bool) -> Result<()> {
+    let main = s.db.main_account_id()?;
+    s.tracker.cancel_relaunches_except(main);
+    let running: Vec<Instance> = s.tracker.list().into_iter().filter(|i| i.state != InstanceState::Exited && Some(i.account_id) != main).collect();
     let (ids, targets): (Vec<String>, Vec<_>) =
         running.into_iter().filter_map(|i| Some((i.id.clone(), s.tracker.mark_closing(&i.id)?))).unzip();
-    for (id, r) in ids.iter().zip(close_all(targets, false, grace(s)).await?) {
+    for (id, r) in ids.iter().zip(close_all(targets, force, grace(s)).await?) {
         if let Err(e) = r {
             log::warn!("could not close Roblox client of instance {id}: {e}");
             s.tracker.clear_closing(id);
@@ -2482,7 +2537,7 @@ pub async fn instance_set_limits(app: AppHandle, s: State<'_, App>, id: String, 
             Default::default()
         });
         let priority = crate::farm::settings(&s.db).ok().and_then(|settings| settings.priority_account);
-        let held = s.tracker.throttle(v.mem_throttle.mb, priority).0;
+        let held = s.tracker.throttle_except(v.mem_throttle.mb, priority, s.db.main_account_id().ok().flatten()).0;
         let plan = crate::instances::limits::plan_now(&s, &v, &s.tracker.clients(), &held);
         match plan.into_iter().find(|c| c.0 == id) {
             Some((_, pid, t0, l)) => s.limiter.apply(&id, pid, t0, l).map_err(|e| (id, e)),
@@ -2503,11 +2558,12 @@ pub async fn instance_set_limits(app: AppHandle, s: State<'_, App>, id: String, 
 #[tauri::command]
 pub async fn instances_apply_limits(app: AppHandle, s: State<'_, App>, limits: Limits) -> Result<u32> {
     check_limits(&limits)?;
+    let main = s.db.main_account_id()?;
     let ids: Vec<String> = s
         .tracker
         .list()
         .into_iter()
-        .filter(|i| i.state != InstanceState::Exited)
+        .filter(|i| i.state != InstanceState::Exited && Some(i.account_id) != main)
         .map(|i| i.id)
         .collect();
     let mut updated = 0u32;
@@ -2522,7 +2578,7 @@ pub async fn instances_apply_limits(app: AppHandle, s: State<'_, App>, limits: L
         let s = app2.state::<App>();
         let v = s.db.settings().unwrap_or_default();
         let priority = crate::farm::settings(&s.db).ok().and_then(|settings| settings.priority_account);
-        let held = s.tracker.throttle(v.mem_throttle.mb, priority).0;
+        let held = s.tracker.throttle_except(v.mem_throttle.mb, priority, s.db.main_account_id().ok().flatten()).0;
         let plan = crate::instances::limits::plan_now(&s, &v, &s.tracker.clients(), &held);
         for (id, pid, t0, l) in plan {
             if let Err(e) = s.limiter.apply(&id, pid, t0, l) {
@@ -2661,7 +2717,10 @@ pub async fn instances_show_all(s: State<'_, App>, what: crate::instances::windo
     if what == crate::instances::window::Show::Focus {
         return Err(AppError::Invalid(tr!("Only one client can be in front.")));
     }
-    let pids: Vec<u32> = s.tracker.clients().into_iter().map(|c| c.1).collect();
+    let main = s.db.main_account_id()?;
+    let pids: Vec<u32> = s.tracker.clients().into_iter()
+        .filter(|c| s.tracker.get(&c.0).is_some_and(|i| Some(i.account_id) != main))
+        .map(|c| c.1).collect();
     // One without a window yet has nothing to show or hide.
     blocking(move || crate::instances::window::show_all(&pids, what)).await
 }
@@ -2943,22 +3002,14 @@ pub async fn multi_instance_status(app: AppHandle) -> Result<MultiInstanceStatus
         let s = app.state::<App>();
         let v = s.db.settings()?;
         retake_multi(&s, &v);
-        Ok(s.multi.status(v.multi_instance, v.protect_shared_login))
+        Ok(session_status(&s, v.multi_instance))
     }).await?
 }
 
 /// Takes the lock when it is wanted but not held and Roblox has since closed (no-op otherwise).
 pub(crate) fn retake_multi(s: &App, v: &Settings) {
-    if v.multi_instance && !s.multi.is_active() && s.multi.enable().is_ok() {
-        protect_running(s, v);
-    }
-}
-
-/// Locks the shared login files at once when protection is on and clients already run
-/// (UnknownALT's, or ones from before a restart).
-fn protect_running(s: &App, v: &Settings) {
-    if v.protect_shared_login && (s.multi.in_flight() || s.tracker.any_running() || s.multi.has_survivors()) {
-        s.multi.lock_shared();
+    if v.multi_instance && !s.multi.is_active() && desktop_conflicts(s).is_empty() {
+        let _ = s.multi.enable();
     }
 }
 
@@ -2972,88 +3023,27 @@ pub async fn multi_instance_set(app: AppHandle, enabled: bool) -> Result<MultiIn
         let s = app.state::<App>();
         let change = s.db.settings_change();
         let mut v = s.db.settings()?;
+        if !enabled && s.tracker.any_running() {
+            return Err(AppError::Busy("Multi-instance stays enabled while a managed game is running.".into()));
+        }
         v.multi_instance = enabled;
         s.db.save_settings(&v)?;
         drop(change);
         if enabled {
             s.multi.clear_holders_cache();
-            match s.multi.enable() {
-                Ok(()) => protect_running(&s, &v),
-                Err(e) => log::info!("multi-instance not active yet: {e}"),
-            }
+            retake_multi(&s, &v);
         } else {
             s.multi.disable();
         }
-        Ok(s.multi.status(v.multi_instance, v.protect_shared_login))
+        Ok(session_status(&s, v.multi_instance))
     }).await?
 }
 
-/// Takes the multi-instance lock from the running Roblox (the UI asks first): closes Roblox's
-/// singleton event inside each client (`Multi::take_over`); the clients keep running.
-#[tauri::command]
-pub async fn multi_instance_take_over(app: AppHandle) -> Result<MultiInstanceStatus> {
-    blocking(move || {
-        let s = app.state::<App>();
-        let v = s.db.settings()?;
-        if !v.multi_instance {
-            return Err(AppError::Invalid(tr!("Turn on multi-instance first.")));
-        }
-        s.multi.take_over()?;
-        protect_running(&s, &v);
-        follow_outside(&app, &s);
-        Ok(s.multi.status(v.multi_instance, v.protect_shared_login))
-    }).await?
-}
-
-/// Follows each running client UnknownAlt doesn't follow yet as the account its log names, window left
-/// alone (the user plays it), so a taken-over client shows in Overview. One not in a game yet (its
-/// log names the user on joining) or playing a user UnknownAlt doesn't have stays out, and is told.
-fn follow_outside(app: &AppHandle, s: &App) {
-    use crate::instances::{LOG_SKEW_SECS, logwatch, process};
-    let (Some(dir), Ok(accounts)) = (logwatch::logs_dir(), s.db.accounts()) else { return };
-    let (mut followed, mut left) = (0, 0);
-    for p in process::roblox_processes().into_iter().filter(|p| !s.tracker.follows(p.pid)) {
-        let mut facts = logwatch::LogFacts::default();
-        let read = logwatch::log_started_at(&dir, p.start_time, LOG_SKEW_SECS)
-            .and_then(|log| logwatch::read_new(&log, 0, &mut facts, |_, _| {}).ok().map(|offset| (log, offset)));
-        let account = facts.user_id.and_then(|u| accounts.iter().find(|a| a.user_id == u));
-        let found = read.is_some();
-        let (Some((log, offset)), Some(account), Some(place_id)) = (read, account, facts.place_id) else {
-            let (joined, known) = (facts.user_id.is_some(), account.is_some());
-            log::info!("take-over: client {} not followed (log found: {found}, in a game: {joined}, UnknownALT's account: {known})", p.pid);
-            left += 1;
-            continue;
-        };
-        let info = LaunchInfo {
-            account_id: account.id,
-            pid: p.pid,
-            browser_tracker_id: facts.browser_tracker_id.unwrap_or(0),
-            place_id: Some(place_id),
-            started_at: i64::try_from(p.start_time * 1000).unwrap_or(0),
-            via_bootstrapper: false,
-            warning: None,
-            fps_cap: None,
-            pid_start: Some(p.start_time),
-        };
-        let inst = track(s, &info, LaunchTarget::Place { place_id, launch_data: None }, true);
-        s.tracker.bind_log(&inst.id, log, offset, facts);
-        s.multi.adopt(&[(p.pid, p.start_time)]);
-        log::info!("take-over: client {} is account {}'s: followed as instance {}", p.pid, account.id, inst.id);
-        followed += 1;
-    }
-    if followed > 0 {
-        instances_changed(app);
-    }
-    if left > 0 {
-        notice(app, false, tr!("A Roblox client that isn't in a game yet, or plays a Roblox user UnknownALT doesn't have, isn't shown in Overview."));
-    }
-}
-
-/// Closes every Roblox client, tracked or not (including Roblox's tray process), then takes
-/// the multi-instance lock if it is enabled.
+/// Compatibility command for earlier builds. Closing clients is always scoped to tracked alts.
 #[tauri::command]
 pub async fn roblox_close_all(s: State<'_, App>) -> Result<MultiInstanceStatus> {
-    close_roblox(&s, false, false).await
+    close_alts(&s, false).await?;
+    Ok(session_status(&s, s.db.settings()?.multi_instance))
 }
 
 /// Panic button (sidebar, tray "Kill all Roblox"): the running batch stops after its current
@@ -3130,52 +3120,9 @@ pub(crate) fn parse_hotkey(k: &str) -> Result<tauri_plugin_global_shortcut::Shor
 }
 
 pub(crate) async fn kill_all(s: &App) -> Result<MultiInstanceStatus> {
-    log::info!("kill all Roblox");
     s.bulk.kill();
-    s.tracker.mark_all_closing();
-    // First, so that the list of clients taken next has anything they just started.
-    for r in close_all(s.tracker.bootstrappers(), true, Duration::ZERO).await? {
-        if let Err(e) = r {
-            log::warn!("could not close a bootstrapper: {e}");
-        }
-    }
-    close_roblox(s, true, true).await
-}
-
-/// `keep_closing` (Kill all): a client that couldn't be closed still counts as closed by the
-/// user, so it is never rejoined or restarted when it ends later.
-async fn close_roblox(s: &App, force: bool, keep_closing: bool) -> Result<MultiInstanceStatus> {
-    s.tracker.cancel_relaunches();
-    for i in s.tracker.list() {
-        s.tracker.mark_closing(&i.id);
-    }
-    let procs = crate::instances::process::roblox_processes();
-    let targets = procs.iter().map(|p| (p.pid, Some(p.start_time))).collect();
-    for (p, r) in procs.iter().zip(close_all(targets, force, grace(s)).await?) {
-        if let Err(e) = r {
-            log::warn!("could not close Roblox process {}: {e}", p.pid);
-            // Still running: its exit stays unexpected (not after Kill all).
-            for i in s.tracker.list().iter().filter(|i| !keep_closing && i.pid == p.pid && i.state != InstanceState::Exited) {
-                s.tracker.clear_closing(&i.id);
-            }
-        }
-    }
-    let v = s.db.settings()?;
-    s.multi.clear_holders_cache();
-    retake_multi(s, &v);
-    if v.multi_instance && !s.multi.is_active() {
-        let helpers = s.multi.roblox_helper_holders();
-        if !helpers.is_empty() {
-            for ((pid, _), r) in helpers.iter().zip(close_all(helpers.clone(), force, grace(s)).await?) {
-                if let Err(e) = r {
-                    log::warn!("could not close Roblox helper process {pid}: {e}");
-                }
-            }
-            s.multi.clear_holders_cache();
-            retake_multi(s, &v);
-        }
-    }
-    Ok(s.multi.status(v.multi_instance, v.protect_shared_login))
+    close_alts(s, true).await?;
+    Ok(session_status(s, s.db.settings()?.multi_instance))
 }
 
 /// Clients that crashed, were disconnected or hung, newest first (the last 200).
@@ -3368,13 +3315,15 @@ fn presence_kind(s: Option<&str>) -> PresenceKind {
 /// Who `account_id` can join: its friends online on Roblox, then the other stored accounts
 /// with a valid cookie (each asked about itself). Asked when the picker opens, not polled.
 #[tauri::command]
-pub async fn join_candidates(app: AppHandle, s: State<'_, App>, account_id: i64) -> Result<Vec<JoinCandidate>> {
+pub async fn join_candidates(app: AppHandle, s: State<'_, App>, account_id: i64, friends_only: Option<bool>) -> Result<Vec<JoinCandidate>> {
     let me = s.db.account(account_id)?;
+    let only_friends = friends_only.unwrap_or(false);
+    if only_friends && !me.main { return Err(AppError::NotFound); }
     let cookie = stored_cookie(&s, account_id)?;
     // Friends are optional: a transient failure still offers the other stored accounts.
     let friends = match s.api.friends_online(account_id, &cookie, me.user_id).await {
         Ok(f) => f,
-        Err(e) if record_cookie_error(&app, &s, account_id, &e)? => return Err(e),
+        Err(e) if record_cookie_error(&app, &s, account_id, &e)? || only_friends => return Err(e),
         Err(e) => {
             log::info!("friends online for account {account_id} failed: {e}");
             Vec::new()
@@ -3389,6 +3338,7 @@ pub async fn join_candidates(app: AppHandle, s: State<'_, App>, account_id: i64)
                 username: f.name,
                 display_name: f.display_name,
                 account_id: None,
+                avatar_url: None,
                 presence: Presence {
                     kind: presence_kind(p.user_presence_type.as_deref()),
                     last_location: p.last_location,
@@ -3400,6 +3350,27 @@ pub async fn join_candidates(app: AppHandle, s: State<'_, App>, account_id: i64)
             }
         })
         .collect();
+    if only_friends {
+        out.retain(|f| matches!(f.presence.kind, PresenceKind::InGame | PresenceKind::Online | PresenceKind::Studio));
+        let now = now_ms();
+        let mut missing = Vec::new();
+        for friend in &mut out {
+            let key = format!("headshot:{}", friend.user_id);
+            friend.avatar_url = s.db.cache_get(&key, HEADSHOT_TTL_MS, now)?.map(|(url, _)| url);
+            if friend.avatar_url.is_none() { missing.push(friend.user_id); }
+        }
+        if !missing.is_empty()
+            && let Ok(Ok(urls)) = tokio::time::timeout(Duration::from_secs(2), s.api.headshots(&missing)).await
+        {
+            for friend in &mut out {
+                if let Some(url) = urls.get(&friend.user_id) {
+                    friend.avatar_url = Some(url.clone());
+                    let _ = s.db.cache_put(&format!("headshot:{}", friend.user_id), url, now);
+                }
+            }
+        }
+        return Ok(out);
+    }
     for a in s.db.accounts()?.into_iter().filter(|a| a.id != account_id && a.status == AccountStatus::Valid) {
         let c = match stored_cookie(&s, a.id) {
             Ok(c) => c,
@@ -3416,6 +3387,7 @@ pub async fn join_candidates(app: AppHandle, s: State<'_, App>, account_id: i64)
             username: a.username,
             display_name: a.display_name,
             account_id: Some(a.id),
+            avatar_url: None,
             presence: presence_of(p),
         });
     }
@@ -4158,8 +4130,7 @@ pub(crate) fn set_settings(app: &AppHandle, s: &App, patch: SettingsPatch) -> Re
         v.launch_delay_ms = d;
     }
     // Multi-instance itself goes through multi_instance_set (it has to take or drop the lock).
-    let protect = patch.protect_shared_login.filter(|&p| p != v.protect_shared_login);
-    if let Some(p) = protect { v.protect_shared_login = p }
+    // The legacy option stays readable in old backups. Every managed launch protects the login.
     let had = v.panic_hotkey.clone();
     // Not a key one of UnknownAlt's other things has (`hotkeys`): each key does one thing.
     if let Some(k) = patch.panic_hotkey.as_deref()
@@ -4209,12 +4180,6 @@ pub(crate) fn set_settings(app: &AppHandle, s: &App, patch: SettingsPatch) -> Re
     }
     drop(change);
     rest?;
-    // Once saved: a refused change never drops the shared-login lock.
-    match protect {
-        Some(false) => s.multi.release_shared(),
-        Some(true) if v.multi_instance => protect_running(s, &v),
-        _ => {}
-    }
     if let Some(on) = patch.keep_spots {
         s.tracker.keep_spots(on, None);
         if !on && let Err(e) = s.db.set_setting_value(crate::instances::SPOTS_KEY, None) {

@@ -349,7 +349,7 @@ export function AccountsView({ accounts, groups, density, vaultMode, clipboardSe
   });
 
   async function addToGroup(g: Group) {
-    const targets = checkedIds.flatMap((id) => byId.get(id) ?? []).filter((a) => !a.groupIds.includes(g.id));
+    const targets = checkedIds.flatMap((id) => byId.get(id) ?? []).filter((a) => !a.main && !a.groupIds.includes(g.id));
     try {
       for (const a of targets) await update.mutateAsync({ id: a.id, patch: { groupIds: [...a.groupIds, g.id] } });
       toast(t("accounts.toast.addedToGroup", { count: checkedIds.length, group: g.name }));
@@ -444,11 +444,11 @@ export function AccountsView({ accounts, groups, density, vaultMode, clipboardSe
             onCheck={() => runValidate(checkedIds)}
             onExport={setExportIds}
             onAdd={onAdd}
-            onPlay={() => onLaunch(checkedIds)}
+            onPlay={() => onLaunch(checkedIds.filter((id) => !byId.get(id)?.main))}
             onBefriend={() => setBefriendOpen(true)}
             onAddToGroup={addToGroup}
             onEdit={() => setEditing(true)}
-            onRemove={() => removing.ask(checkedIds)}
+            onRemove={() => removing.ask(checkedIds.length > 1 ? checkedIds.filter((id) => !byId.get(id)?.main) : checkedIds)}
             onClear={clear}
           />
         </header>
@@ -634,7 +634,7 @@ export function AccountsView({ accounts, groups, density, vaultMode, clipboardSe
         onRemove={removing.ask}
       />
       {removing.dialogs}
-      <BulkEditDialog accounts={editing ? checkedIds.flatMap((id) => byId.get(id) ?? []) : null} groups={groups} onClose={() => setEditing(false)} />
+      <BulkEditDialog accounts={editing ? checkedIds.flatMap((id) => byId.get(id) ?? []).filter((a) => !a.main) : null} groups={groups} onClose={() => setEditing(false)} />
       <ConfirmDialog
         open={befriendOpen}
         onClose={() => setBefriendOpen(false)}

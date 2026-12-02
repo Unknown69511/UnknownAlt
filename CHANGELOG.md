@@ -1,3 +1,11 @@
+# UnknownALT 1.2.22
+
+- Add a dedicated Main Account launcher with game discovery, favorites, recent games, and friend joins through Roblox's privacy controls.
+- Organize Main Account settings into dedicated cards for graphics, display, audio, Gaming Mode, launch protection, game profiles, and the performance overlay.
+- Save per-game graphics, FPS targets, audio, and window options. Gaming Mode reduces background work, and Performance Protection makes pending alt launches wait for CPU and RAM headroom.
+- Distinguish managed clients from a regular Roblox client, protect existing desktop login files during managed launches, and leave the Main Account open when closing alts.
+- Separate internal beta numbering from public releases. The updater accepts a newer signed stable release, including the stable version that follows a matching beta.
+
 # UnknownALT 1.2.21
 
 - Simplify Discord Rich Presence to an enable switch, Quick Looks, and logo or game art. Use the Main Account’s game first, then the earliest selected eligible launch, with actual session duration and an alt count that excludes the Main Account.
@@ -6,33 +14,6 @@
 # UnknownALT 1.2.20
 
 - Set Discord Rich Presence to Competing by default with “Managing ALTS,” “On an Adventure,” and updated website and community buttons.
-
-# UnknownALT 1.2.19
-
-- Use the uploaded mascot for Discord Rich Presence under the registered UnknownALT name.
-
-# UnknownALT 1.2.18
-
-- Use UnknownALT's registered Discord application and artwork for Rich Presence.
-- Correct old Rich Presence labels, artwork links and buttons when restoring settings, while
-  keeping custom layouts and Roblox game icons.
-
-# UnknownALT 1.2.17
-
-- Match the launch progress button to the navigation controls throughout its animation.
-- Cancel individual pending accounts from the batch panel or Play. Cancel All leaves
-  started clients running and immediately excludes cancelled accounts from the total.
-
-# UnknownALT 1.2.16
-
-- Speed up sequential client launches by overlapping the configured delay with join monitoring and
-  sharing short-lived Roblox version checks. Stop authentication when Roblox requests verification
-  or returns a rate limit.
-- Read only appended client log data while waiting for Roblox to load graphics settings. A client
-  that previously joined no longer gets a stuck-launch warning after it disconnects.
-- Stop rendering client previews in the tray and skip the startup snapshot when previews are off.
-  Release unused preview buffers and GPU monitoring resources when clients close.
-- Lower memory usage for hidden Browse pages and pause Browse when the app is minimized.
 
 # UnknownALT 1.2.15
 
@@ -65,29 +46,6 @@
 - Number Format is now in Appearance, and Rolimons values is in About.
 - The signed Windows update preserves the account vault and existing settings.
 
-# UnknownALT 1.2.12
-
-- Redesigned Analytics with compact, theme-aware navigation, rankings and dashboards.
-- Updated game, studio, People and creator views with a shared responsive layout.
-- Improved chart sizing, comparison styling and drag measurement on narrow windows.
-- Kept list filters and scroll position when opening a game and returning to the list.
-
-# UnknownALT 1.2.11
-
-- Display official Roblox live CCU and preserve RoWatcher’s measured spikes.
-  Separate daily average, peak and minimum, and verify CCUCheck’s place-to-universe mapping.
-- Rebuilt chart controls, game statistic cards, People, and chart-position history.
-- Expanded filters for rankings, new releases, growth, genres and the activity calendar.
-
-# UnknownALT 1.2.10
-
-- Kept recorded analytics visible through background refreshes. Excluded modeled
-  pre-tracking readings and reduced chart gaps caused by competing data sources.
-- Added chart drag measurement, same-time last-week comparisons, platform weekly
-  peaks and growth, tracked market shares, and expanded game and studio rankings.
-- Added creator icons, estimates with source labels, and busiest-hour charts.
-- Reorganized Settings and delayed startup alerts until the main view is ready.
-
 # UnknownALT 1.2.9
 
 - Historical charts keep loaded data, the selected metric, the date range,
@@ -101,24 +59,6 @@
 - Also includes the 1.2.7 and 1.2.8 analytics, studios, number format, and
   Farm Control Center changes. The in-app updater preserves existing accounts,
   encrypted vaults, settings, and watchlists.
-
-# UnknownALT 1.2.8
-
-- Studio analytics now show Roblox icons, public portfolios, players, visits,
-  and coverage-labeled revenue estimates.
-- Game charts use the longer provider archives and show missing days. Analytics
-  has timeline zoom and scrolling, plus USD and Robux estimate displays.
-- Added a global Compact or Full number format. Farm Control Center uses an
-  outlined wheat icon.
-
-# UnknownALT 1.2.7
-
-- Rebuilt Roblox Analytics with a platform activity dashboard, game records,
-  official Roblox charts, studio portfolios, and an activity calendar.
-- Added recorded history from RoWatcher and RobloxGameStats, chart zoom,
-  date ranges, comparison overlays, and CSV source attribution.
-- Added labeled spending estimates and coverage notes. Existing watchlists,
-  account data, and Roblox Open Cloud Creator Analytics remain compatible.
 
 # UnknownALT 1.2.6
 
@@ -143,24 +83,6 @@
   and added game follow alerts and player activity around Roblox update dates.
 - F11 toggles real fullscreen, including inside Browse on Windows. Escape
   restores the previous window placement.
-
-# UnknownALT 1.2.4
-
-- Rebranded the UI, shortcuts, installers and application filenames as UnknownALT.
-- Updates now includes formatted official announcement text, permitted images,
-  source tabs, unread filters, cached articles and automatic refresh.
-- The update window shows measured verification progress, white progress fill
-  and recovery instructions when installation fails.
-- Simplified Farm Control Center with a client overview and separate sections
-  for warnings, recovery, performance, alerts, audio and storage.
-- Added Roblox public game analytics, a local watchlist and player history, and
-  read-only Roblox Open Cloud creator metrics with CSV export.
-
-# UnknownALT 1.2.3
-
-- In-app Windows EXE updates open a separate, centered progress window. It reports
-  download and installer progress and stays open while UnknownALT restarts.
-- Opening UnknownALT again during an update brings the progress window forward.
 
 # UnknownALT 1.2.2
 

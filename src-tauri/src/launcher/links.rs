@@ -214,6 +214,12 @@ async fn start(app: &AppHandle, link: &Secret) -> Result<()> {
         log::info!("Modpacks not applied to a link from the browser: {why}");
     }
     let (since, started_at) = (std::time::SystemTime::now(), crate::commands::now_ms());
+    // With a browser ticket the account is unknown until it joins. Starting one while a
+    // desktop client already runs could replace the same account's session.
+    if s.tracker.any_running() || !crate::commands::desktop_conflicts(&s).is_empty() {
+        return Err(AppError::Busy("A Roblox client is already using this Windows session. Browser launches are held until it has closed.".into()));
+    }
+    let _login = s.multi.launching()?;
     let (pid, pid_start) = client::start(&exe, link, &[])?;
     log::info!("started a roblox-player: link from the browser (pid {pid}, bootstrapper: {})", exe.bootstrapper);
     if let Some(id) = tracker_id(link.expose()) {
@@ -228,6 +234,7 @@ async fn start(app: &AppHandle, link: &Secret) -> Result<()> {
             warning: None,
             fps_cap: None,
             pid_start: Some(pid_start),
+            main_game: None,
         };
         let (app, target) = (app.clone(), super::uri::target_of_player_uri(link.expose()));
         std::thread::spawn(move || follow(&app, info, target, since));

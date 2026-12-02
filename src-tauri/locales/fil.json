@@ -49,8 +49,6 @@
   "A window can be 16 to 7680 pixels wide and 16 to 4320 high.": "Puwedeng 16 hanggang 7680 pixels ang lapad ng window at 16 hanggang 4320 ang taas.",
   "Pick Fit or Tiny to see where the windows go.": "Piliin ang Fit o Tiny para makita kung saan mapupunta ang mga window.",
   "Pick accounts to see where their windows go.": "Pumili ng mga account para makita kung saan mapupunta ang mga window nila.",
-  "Turn on multi-instance first.": "I-on muna ang multi-instance.",
-  "A Roblox client that isn't in a game yet, or plays a Roblox user UnknownALT doesn't have, isn't shown in Overview.": "Hindi ipinapakita sa Overview ang Roblox client na wala pa sa laro, o naglalaro bilang Roblox user na wala sa UnknownALT.",
   "Windows wouldn't give UnknownALT {key}: another app probably uses it. Pick another.": "Ayaw ibigay ng Windows ang {key} sa UnknownALT: malamang gamit ito ng ibang app. Pumili ng iba.",
   "\"{k}\" isn't a key combination, like Ctrl+Shift+F12.": "Hindi key combination ang \"{k}\", gaya ng Ctrl+Shift+F12.",
   "That client log is gone; Roblox deletes old logs.": "Wala na ang client log na iyon; binubura ng Roblox ang lumang logs.",

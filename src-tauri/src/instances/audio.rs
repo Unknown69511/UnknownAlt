@@ -17,7 +17,7 @@ use ts_rs::TS;
 #[derive(Deserialize, TS)]
 #[serde(deny_unknown_fields)]
 #[ts(export)]
-pub struct AudioChange { volume: Option<u8>, muted: Option<bool> }
+pub struct AudioChange { pub(crate) volume: Option<u8>, pub(crate) muted: Option<bool> }
 
 #[derive(Serialize, TS)]
 #[ts(export)]

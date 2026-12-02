@@ -346,6 +346,7 @@ pub fn start(app: AppHandle, mut req: BulkRequest) -> Result<String> {
     let mut laid_out = Vec::new();
     for &id in ids {
         let a = s.db.effective(id)?;
+        if a.main { return Err(AppError::Invalid("Open Main Account to launch it separately.".into())); }
         if !played.contains(&id) {
             laid_out.push(id);
         }
@@ -1154,6 +1155,7 @@ mod tests {
             sign_in_problem: false,
             micro_size: None,
             applied_limits: Default::default(),
+            main_game: None,
             held: false,
             launch_stalled: false,
         }

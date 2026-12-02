@@ -201,9 +201,17 @@ fn version_key(s: &str) -> Option<(u64, u64, u64)> {
     parts.next().is_none().then_some(key)
 }
 
+fn installed_key(s: &str) -> Option<((u64, u64, u64), bool)> {
+    if let Some((core, beta)) = s.split_once("-beta.") {
+        if beta.is_empty() || beta.len() > 9 || beta.starts_with('0') || !beta.bytes().all(|b| b.is_ascii_digit()) { return None; }
+        return Some((version_key(core)?, false));
+    }
+    Some((version_key(s)?, true))
+}
+
 pub fn newer(current: &str, tag: &str) -> Option<String> {
     let version = tag.strip_prefix('v')?;
-    (version_key(version)? > version_key(current)?).then(|| version.to_owned())
+    ((version_key(version)?, true) > installed_key(current)?).then(|| version.to_owned())
 }
 
 fn public_key(hex: &str) -> Option<[u8; 64]> {
@@ -299,7 +307,7 @@ fn validate_manifest(m: Manifest, c: &Channel, current: &str) -> Result<Option<R
         return Err(invalid("The signed release does not belong to this UnknownALT installation."));
     }
     let new = version_key(&m.version).ok_or_else(|| invalid("The signed UnknownALT release version is invalid."))?;
-    let old = version_key(current).ok_or_else(|| invalid("This UnknownALT build has an invalid version."))?;
+    let old = installed_key(current).ok_or_else(|| invalid("This UnknownALT build has an invalid version."))?;
     let expected_name = installer_name(&m.version);
     if m.installer.file_name != expected_name
         || m.installer.url != c.installer_url(&m.version, &expected_name)
@@ -310,7 +318,7 @@ fn validate_manifest(m: Manifest, c: &Channel, current: &str) -> Result<Option<R
     }
     let url = Url::parse(&m.installer.url).map_err(|_| invalid("The signed UnknownALT installer URL is invalid."))?;
     if !allowed_redirect(&url, c) { return Err(invalid("The signed installer is outside your UnknownALT release source.")); }
-    if new <= old { return Ok(None); }
+    if (new, true) <= old { return Ok(None); }
     Ok(Some(Release { version:m.version, installer:m.installer, manifest:Vec::new(), signature:Vec::new(), config:c.clone(), installer_asset_id:None }))
 }
 
@@ -409,7 +417,7 @@ async fn latest(s:&App,c: &Channel) -> Result<Option<Release>> {
     let release:ApiRelease=serde_json::from_slice(&raw).map_err(|_|invalid("The private release metadata is invalid."))?;
     if release.draft||release.prerelease||release.assets.len()>128{return Err(invalid("The private release is not a valid stable update."));}
     let tag=release.tag_name.strip_prefix('v').filter(|v|version_key(v).is_some()).ok_or_else(||invalid("The private release tag must be vX.Y.Z."))?;
-    if version_key(tag)<=version_key(CURRENT){return Ok(None);}
+    if newer(CURRENT, &release.tag_name).is_none() { return Ok(None); }
     let manifest_asset=asset(&release,MANIFEST_FILE,MAX_MANIFEST)?;
     let signature_asset=asset(&release,SIGNATURE_FILE,MAX_SIGNATURE)?;
     let bytes=auth::bounded_response(asset_response(s,c,manifest_asset.id,Duration::from_secs(30)).await?,MAX_MANIFEST).await?;
@@ -612,7 +620,10 @@ mod tests {
         for (old,new,want) in [("1.1.0","v1.1.1",Some("1.1.1")),("1.9.9","v1.10.0",Some("1.10.0")),("2.0.0","v1.9.9",None),("1.1.0","v1.1.0",None),("1.1.0","v01.2.3",None),("1.1.0","v1.2.3-beta",None),("1.1.0","v1.2.3+build",None),("1.1.0","v1.2.3/evil",None),("1.1.0","v1.2",None)] {
             assert_eq!(newer(old,new).as_deref(),want,"{old} -> {new}");
         }
-        assert!(version_key(CURRENT).is_some());
+        assert!(installed_key(CURRENT).is_some());
+        assert_eq!(newer("1.2.22-beta.2", "v1.2.22").as_deref(), Some("1.2.22"));
+        assert!(newer("1.2.22-beta.2", "v1.2.21").is_none());
+        assert!(newer("1.2.22-beta.1", "v1.2.22-beta.2").is_none());
     }
 
     #[test]

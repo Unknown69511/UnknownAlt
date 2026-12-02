@@ -19,8 +19,9 @@ use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::{
     CompareObjectHandles, DUPLICATE_CLOSE_SOURCE, DUPLICATE_HANDLE_OPTIONS, DuplicateHandle, ERROR_ACCESS_DENIED, ERROR_INVALID_HANDLE,
-    GENERIC_READ, HANDLE, STATUS_INFO_LENGTH_MISMATCH,
+    HANDLE, STATUS_INFO_LENGTH_MISMATCH,
 };
+use windows::Win32::Storage::FileSystem::FILE_SHARE_READ;
 use windows::Win32::System::Memory::{FILE_MAP_READ, OpenFileMappingW};
 use windows::Win32::System::Threading::{
     CreateMutexW, GetCurrentProcess, OpenEventW, OpenMutexW, OpenProcess, OpenSemaphoreW, OpenWaitableTimerW, PROCESS_DUP_HANDLE,
@@ -53,6 +54,7 @@ pub struct Multi {
     /// Launches between `launching` and the client being tracked; outside `Held` so turning
     /// multi-instance off and on during a launch doesn't forget it.
     launches: AtomicUsize,
+    shared: Mutex<Vec<(PathBuf, File)>>,
     /// Why the lock couldn't be taken the last time; None once it was.
     why: Mutex<Option<String>>,
     /// `holders`' last answer and when.
@@ -62,8 +64,6 @@ pub struct Multi {
 /// The mutex handle and the locked files; dropping it releases everything.
 struct Held {
     _mutex: Singleton,
-    /// Empty unless UnknownALT's clients run with protection on.
-    files: Vec<File>,
     /// Clients (pid, start time) already running when the lock was taken: started under an
     /// earlier lock (a normal Roblox would have made `take` fail), e.g. before UnknownALT restarted.
     survivors: Vec<(u32, u64)>,
@@ -91,7 +91,7 @@ unsafe impl Sync for Singleton {}
 
 impl Multi {
     pub fn new() -> Multi {
-        Multi { inner: Mutex::new(None), launches: AtomicUsize::new(0), why: Mutex::new(None), holders: Mutex::new(None) }
+        Multi { inner: Mutex::new(None), launches: AtomicUsize::new(0), shared: Mutex::new(Vec::new()), why: Mutex::new(None), holders: Mutex::new(None) }
     }
 
     /// Takes the lock (no-op when held). The name decides: if it already belongs to an event
@@ -107,6 +107,7 @@ impl Multi {
     /// Takes the lock while Roblox runs (the user confirmed it): closes the singleton event in
     /// every running client and any other process holding it, then takes the name as `enable`
     /// does. No-op when held.
+    #[cfg(test)]
     pub fn take_over(&self) -> Result<()> {
         let mut pids: BTreeSet<u32> = process::roblox_processes().iter().map(|p| p.pid).collect();
         self.clear_holders_cache();
@@ -143,71 +144,53 @@ impl Multi {
         self.held().is_some()
     }
 
-    /// Locks both shared login files while the lock is held, creating missing ones (a fresh
-    /// install has none yet). No-op when both are already locked; a busy file is logged and
-    /// tried again next time.
-    pub fn lock_shared(&self) {
-        self.lock_shared_at(&shared_files());
+    /// Opens existing shared login files for the duration of a managed launch and session.
+    /// Reads by Roblox remain possible. A sharing error prevents the launch.
+    pub fn launching(&self) -> Result<Launching<'_>> {
+        let paths = shared_files()?;
+        self.launching_at(&paths)
     }
 
-    /// Releases the shared login files, keeping the lock.
-    pub fn release_shared(&self) {
-        if let Some(h) = self.held().as_mut() {
-            h.files.clear();
-        }
-    }
-
-    /// A launch is about to start a client: until the guard drops (after the client is
-    /// tracked), `release_if` keeps the files; with `protect` they are locked now.
-    pub fn launching(&self, protect: bool) -> Launching<'_> {
-        self.launching_at(protect, &shared_files())
-    }
-
-    /// Releases the shared login files when no launch is in flight, no survivor runs and
-    /// `idle()` (no tracked client runs) holds; checked under this lock, so a launch can't slip
-    /// in between the check and the release.
     pub fn release_if(&self, idle: impl FnOnce() -> bool) {
-        if let Some(h) = self.held().as_mut()
-            && !h.files.is_empty()
-            && !self.in_flight()
-            && !survivors_alive(h)
-            && idle()
-        {
-            h.files.clear();
-        }
+        let mut shared = self.shared.lock().unwrap_or_else(|e| e.into_inner());
+        if !self.in_flight() && idle() { shared.clear(); }
     }
 
-    /// A launch hasn't got its client tracked yet.
     pub fn in_flight(&self) -> bool {
         self.launches.load(Ordering::SeqCst) > 0
     }
 
-    /// Clients UnknownALT follows again after a restart (`Tracker::readopt`): its own, not survivors.
     pub fn adopt(&self, clients: &[(u32, u64)]) {
         if let Some(h) = self.held().as_mut() {
             h.survivors.retain(|s| !clients.contains(s));
         }
     }
 
-    /// Clients from before the lock still run.
+    #[cfg(test)]
     pub fn has_survivors(&self) -> bool {
-        self.held().as_mut().is_some_and(survivors_alive)
+        self.held().as_mut().is_some_and(|held| {
+            held.survivors.retain(|&(pid, started)| process::start_time(pid) == Some(started));
+            !held.survivors.is_empty()
+        })
     }
 
-    fn launching_at(&self, protect: bool, paths: &[PathBuf]) -> Launching<'_> {
-        // Counted before locking: a `release_if` racing with this either sees the count or
-        // runs before the relock below.
+    fn launching_at(&self, paths: &[PathBuf]) -> Result<Launching<'_>> {
+        let mut shared = self.shared.lock().unwrap_or_else(|e| e.into_inner());
+        let mut next = Vec::new();
+        for path in paths {
+            if shared.iter().any(|(held, _)| held == path) { continue; }
+            match OpenOptions::new().read(true).share_mode(FILE_SHARE_READ.0).open(path) {
+                Ok(file) => next.push((path.clone(), file)),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Err(error) => {
+                    log::warn!("Roblox's shared login storage could not be protected: {error}");
+                    return Err(AppError::Busy("Roblox's desktop login storage is in use. The launch paused to protect the existing login.".into()));
+                }
+            }
+        }
+        shared.extend(next);
         self.launches.fetch_add(1, Ordering::SeqCst);
-        if protect && let Some(h) = self.held().as_mut() {
-            relock(h, paths);
-        }
-        Launching(self)
-    }
-
-    fn lock_shared_at(&self, paths: &[PathBuf]) {
-        if let Some(h) = self.held().as_mut() {
-            relock(h, paths);
-        }
+        Ok(Launching(self))
     }
 
     /// For the UI; `blocked_by` lists running RobloxPlayerBeta.exe PIDs when not active, else
@@ -247,7 +230,7 @@ impl Multi {
             let survivors = process::roblox_processes().iter().map(|p| (p.pid, p.start_time)).collect();
             let mutex = create_mutex(name);
             *self.why() = mutex.as_ref().err().map(AppError::message);
-            *held = Some(Held { _mutex: mutex?, files: Vec::new(), survivors });
+            *held = Some(Held { _mutex: mutex?, survivors });
             self.clear_holders_cache();
         }
         Ok(())
@@ -321,19 +304,6 @@ impl Default for Multi {
 
 /// Locks `paths` unless all are already held. Our own handles would make the new opens fail:
 /// they are dropped first.
-fn relock(h: &mut Held, paths: &[PathBuf]) {
-    if h.files.len() < paths.len() {
-        h.files.clear();
-        h.files = lock_files(paths);
-    }
-}
-
-/// Drops survivors that have exited; true while any runs.
-fn survivors_alive(h: &mut Held) -> bool {
-    h.survivors.retain(|&(pid, t)| process::start_time(pid) == Some(t));
-    !h.survivors.is_empty()
-}
-
 /// Success, with or without ERROR_ALREADY_EXISTS (another tool's mutex blocks clients the same
 /// way), means held. ERROR_INVALID_HANDLE means a different kernel object type holds the name:
 /// another tool's semaphore/timer/file-mapping blocks Roblox's CreateEventW the same way a mutex
@@ -623,35 +593,12 @@ fn object_string(h: HANDLE, class: u32) -> Option<String> {
     }
 }
 
-/// Opens each file read-only with share mode 0 so nothing else can open it until it is
-/// dropped. A missing file (and its folder) is created empty, as evanovar does (OPEN_ALWAYS:
-/// `write` only lets std create it, `access_mode` keeps the access read-only, nothing is
-/// truncated). A busy one is logged and skipped (the mutex alone still works).
-fn lock_files(paths: &[PathBuf]) -> Vec<File> {
-    paths
-        .iter()
-        .filter_map(|p| {
-            if let Some(dir) = p.parent() {
-                let _ = std::fs::create_dir_all(dir);
-            }
-            match OpenOptions::new().write(true).create(true).access_mode(GENERIC_READ.0).share_mode(0).open(p) {
-                Ok(f) => Some(f),
-                Err(e) => {
-                    log::warn!("could not lock {}: {e}", p.display());
-                    None
-                }
-            }
-        })
-        .collect()
-}
-
-fn shared_files() -> Vec<PathBuf> {
-    let Some(base) = std::env::var_os("LOCALAPPDATA") else {
-        log::warn!("LOCALAPPDATA not set: shared Roblox login files not locked");
-        return Vec::new();
-    };
+fn shared_files() -> Result<Vec<PathBuf>> {
+    let base = std::env::var_os("LOCALAPPDATA").ok_or_else(|| {
+        AppError::Internal("Windows did not provide a profile folder for protecting the Roblox login.".into())
+    })?;
     let dir = PathBuf::from(base).join("Roblox").join("LocalStorage");
-    vec![dir.join("RobloxCookies.dat"), dir.join("appStorage.json")]
+    Ok(vec![dir.join("RobloxCookies.dat"), dir.join("appStorage.json")])
 }
 
 #[cfg(test)]
@@ -833,59 +780,30 @@ mod tests {
     }
 
     #[test]
-    fn locks_shared_files_while_held_and_creates_missing_ones() {
+    fn desktop_login_remains_readable_but_cannot_be_changed_by_a_managed_launch() {
         let dir = std::env::temp_dir().join(format!("UnknownAlt-test-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("RobloxCookies.dat");
-        std::fs::write(&file, b"{}").unwrap();
-        let missing = dir.join("LocalStorage").join("appStorage.json");
+        let missing = dir.join("appStorage.json");
         let files = [file.clone(), missing.clone()];
-        let locked = |p: &PathBuf| File::open(p).unwrap_err().raw_os_error() == Some(ERROR_SHARING_VIOLATION.0 as i32);
-
+        std::fs::write(&file, b"fixture").unwrap();
         let m = Multi::new();
-        m.lock_shared_at(&files); // not held: nothing
-        File::open(&file).unwrap();
-        let name = test_name();
-        m.take(&name).unwrap();
-        m.held().as_mut().unwrap().survivors.clear(); // a real Roblox on this machine must not count
-        m.lock_shared_at(&files);
-        assert!(locked(&file) && locked(&missing));
-        m.lock_shared_at(&files); // both held: kept, not reopened
-        assert!(locked(&file) && locked(&missing));
-        // A busy file is skipped, not an error.
-        let other = Multi::new();
-        other.take(&test_name()).unwrap();
-        other.lock_shared_at(&files);
-        assert!(other.is_active());
-
-        // A launch in flight keeps them; so does a tracked client (idle false).
-        let launch = m.launching_at(true, &files);
+        let busy = OpenOptions::new().write(true).open(&file).unwrap();
+        assert!(m.launching_at(&files).is_err(), "fail closed when Windows can't protect the file");
+        assert!(!m.in_flight());
+        drop(busy);
+        let launch = m.launching_at(&files).unwrap();
         m.release_if(|| true);
-        assert!(locked(&file));
+        assert_eq!(std::fs::read(&file).unwrap(), b"fixture");
+        assert!(!missing.exists());
+        let blocked = OpenOptions::new().write(true).open(&file).unwrap_err();
+        assert_eq!(blocked.raw_os_error(), Some(ERROR_SHARING_VIOLATION.0 as i32));
         drop(launch);
         m.release_if(|| false);
-        assert!(locked(&file));
+        assert!(!m.shared.lock().unwrap().is_empty());
         m.release_if(|| true);
-        File::open(&file).unwrap();
-        // Turning multi-instance off and on during a launch keeps it counted.
-        let launch = m.launching_at(false, &files);
-        m.disable();
-        m.take(&name).unwrap();
-        m.held().as_mut().unwrap().survivors.clear();
-        assert!(m.in_flight());
-        drop(launch);
-        assert!(!m.in_flight());
-        m.lock_shared_at(&files);
-
-        // Releasing frees the files but keeps the lock; contents are untouched.
-        m.release_shared();
-        assert_eq!(std::fs::read(&file).unwrap(), b"{}");
-        assert!(m.is_active());
-        m.lock_shared_at(&files);
-        assert!(locked(&file));
-        m.disable();
-        File::open(&file).unwrap();
-        other.disable();
+        OpenOptions::new().write(true).open(&file).unwrap();
+        assert_eq!(std::fs::read(&file).unwrap(), b"fixture");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

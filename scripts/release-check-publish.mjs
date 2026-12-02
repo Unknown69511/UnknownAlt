@@ -1,13 +1,13 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { MANIFEST_NAME, SIGNATURE_NAME, assertReleaseAdvance, installerName, options, projectVersion, readChannel, validateManifest, verifyInstaller, verifyManifestSignature } from "./release-lib.mjs";
+import { MANIFEST_NAME, SIGNATURE_NAME, assertReleaseAdvance, installerName, newerVersion, options, projectVersion, readChannel, stableVersion, validateManifest, verifyInstaller, verifyManifestSignature } from "./release-lib.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 try {
   const args = options(process.argv.slice(2));
   const channel = readChannel(root);
-  const version = projectVersion(root);
+  const version = stableVersion(projectVersion(root));
   const repository = `${channel.owner}/${channel.repository}`;
   if (process.env.GITHUB_REPOSITORY && process.env.GITHUB_REPOSITORY.toLowerCase() !== repository.toLowerCase()) {
     throw new Error("This workflow does not belong to the configured release repository.");
@@ -33,16 +33,26 @@ try {
     redirect: "error", signal: AbortSignal.timeout(20_000),
   });
   if (!metadata.ok || (await metadata.json()).private !== (channel.visibility === "private")) throw new Error("Refusing publication: repository visibility differs from the configured release channel.");
-  const response = await fetch(`https://api.github.com/repos/${repository}/releases/latest`, {
-    headers: { Accept: "application/vnd.github+json", Authorization: `Bearer ${token}`, "User-Agent": "UnknownAlt-Release" },
-    redirect: "error",
-    signal: AbortSignal.timeout(20_000),
-  });
-  if (response.status === 404) assertReleaseAdvance(version, null);
-  else {
-    if (!response.ok) throw new Error(`GitHub latest-release check failed (${response.status}); publishing was stopped.`);
-    assertReleaseAdvance(version, (await response.json()).tag_name);
+  // GitHub permits manually marking an older release as latest. Check every published stable
+  // release and choose the greatest version, so a manually chosen latest cannot skip/reuse one.
+  let newest = null;
+  for (let page = 1; ; page++) {
+    if (page > 20) throw new Error("GitHub release history needs manual review.");
+    const response = await fetch(`https://api.github.com/repos/${repository}/releases?per_page=100&page=${page}`, {
+      headers: { Accept: "application/vnd.github+json", Authorization: `Bearer ${token}`, "User-Agent": "UnknownAlt-Release" },
+      redirect: "error", signal: AbortSignal.timeout(20_000),
+    });
+    if (!response.ok) throw new Error(`GitHub release history check failed (${response.status}).`);
+    const releases = await response.json();
+    for (const item of releases) {
+      if (item.draft || item.prerelease) continue;
+      if (!item.tag_name?.startsWith("v")) throw new Error("Unexpected public release tag.");
+      const published = stableVersion(item.tag_name.slice(1));
+      if (!newest || newerVersion(published, newest)) newest = published;
+    }
+    if (releases.length < 100) break;
   }
+  assertReleaseAdvance(version, newest ? `v${newest}` : null);
   console.log(`Release preflight passed for ${repository} v${version}; artifacts are signed and newer than the published latest release.`);
 } catch (error) {
   console.error(`release-check-publish: ${error.message}`);

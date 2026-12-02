@@ -29,6 +29,7 @@ const remember = (id: number) => writeStored(LAST_KEY, String(id));
 export function launchBlocked(several: boolean, multi: MultiInstanceStatus | undefined, batch: BulkProgress | null | undefined) {
   if (batch && !batch.done) return t("launch.batchRunning");
   // Only a known status blocks: before it's read (or when reading it failed) the backend decides.
+  if (multi?.blockedBy.length && multi.message) return multi.message;
   if (several && multi && !multi.active) return (multi.enabled && multi.message) || t("launch.needMulti");
   return null;
 }
@@ -177,11 +178,12 @@ export const launchOne = (account: AccountSummary, where: Where, fpsCap?: number
 
 /** One after another, each account to its own target (Home's "Play with N", Play all again): a batch
  * has one target. The backend keeps the launch delay between them. `fpsCap`: as launchOne's. */
-export const launchEach = (list: Job[]) => runLocal(list);
+export const launchEach = (list: Job[]) => runLocal(list.filter(({ account }) => !account.main));
 
 /** A backend batch: several accounts into one target, in the order given (the Accounts list's).
  * The launch delay is read now, so one committed by this click's blur counts. */
 export async function launchSame(accounts: AccountSummary[], where: Where, opts: { sameServer?: SameServer; fpsCap?: number | null } = {}) {
+  accounts = accounts.filter((a) => !a.main);
   if (state.step !== null || !accounts.length) return;
   const g = gen;
   const step = (s: string | null) => g === gen && set({ step: s });

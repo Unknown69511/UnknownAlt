@@ -124,13 +124,18 @@ fn write(text: &str, v: Values) -> String {
     KEYS.iter().zip(v).fold(text.to_owned(), |t, (k, v)| set(&t, *k, v))
 }
 
-/// What a launch gives its client (pure): `fps` (0: the user's own) and, with `low`, the lowest
-/// graphics.
-fn for_launch([fps_now, quality, saved]: Values, fps: u32, low: bool) -> Values {
+/// The FPS target and graphics level for a launch (0 keeps the corresponding Roblox setting).
+fn for_launch([fps_now, quality, saved]: Values, fps: u32, graphics: u8) -> Values {
+    // Saved Roblox quality is 1–10; the engine value has a wider range.
+    let requested = match graphics {
+        0 => None,
+        1 => Some(1),
+        n => Some(i64::from(n) * 2 + 1),
+    };
     [
         if fps == 0 { fps_now } else { Some(fps.into()) },
-        if low { Some(1) } else { quality },
-        if low { Some(1) } else { saved },
+        requested.or(quality),
+        requested.map(|_| i64::from(graphics)).or(saved),
     ]
 }
 
@@ -252,7 +257,7 @@ pub struct Undo {
     kept: Kept,
     /// What the launch asked for (`for_launch`).
     fps: u32,
-    low: bool,
+    graphics: u8,
 }
 
 impl Undo {
@@ -275,7 +280,7 @@ impl Undo {
             return;
         }
         settle_values(&mut self.kept, now);
-        self.want = for_launch(self.kept.user.unwrap_or(now), self.fps, self.low);
+        self.want = for_launch(self.kept.user.unwrap_or(now), self.fps, self.graphics);
         if self.want == now {
             return;
         }
@@ -322,15 +327,15 @@ impl Undo {
 /// user's own gets one: holding `LOCK` until its client has read the file keeps the next launch's
 /// values from it. None when the file can't be used (logged); that never stops the launch.
 /// Hold `LOCK`.
-pub fn apply(db: &Db, fps: u32, low: bool) -> Option<Undo> {
+pub fn apply(db: &Db, fps: u32, graphics: u8) -> Option<Undo> {
     let Some(file) = file() else {
         log::warn!("FPS cap and graphics skipped: LOCALAPPDATA isn't set");
         return None;
     };
-    apply_at(db, file, fps, low)
+    apply_at(db, file, fps, graphics)
 }
 
-fn apply_at(db: &Db, file: PathBuf, fps: u32, low: bool) -> Option<Undo> {
+fn apply_at(db: &Db, file: PathBuf, fps: u32, graphics: u8) -> Option<Undo> {
     for _ in 0..TRIES {
         let (text, seen) = match read_file(&file) {
             Ok(Some((text, seen))) => (text, Some(seen)),
@@ -339,7 +344,7 @@ fn apply_at(db: &Db, file: PathBuf, fps: u32, low: bool) -> Option<Undo> {
                 continue;
             }
             // Nothing to give: Roblox's defaults are the user's own.
-            Err(e) if e.kind() == ErrorKind::NotFound && fps == 0 && !low => return Some(Undo { file, want: [None; 3], kept: Kept::default(), fps, low }),
+            Err(e) if e.kind() == ErrorKind::NotFound && fps == 0 && graphics == 0 => return Some(Undo { file, want: [None; 3], kept: Kept::default(), fps, graphics }),
             Err(e) if e.kind() == ErrorKind::NotFound => (EMPTY.to_owned(), None),
             Err(e) => {
                 log::warn!("FPS cap and graphics skipped: can't read {}: {e}", file.display());
@@ -351,7 +356,7 @@ fn apply_at(db: &Db, file: PathBuf, fps: u32, low: bool) -> Option<Undo> {
         // A launch's values still there were saved by a client UnknownALT started that closed.
         settle_values(&mut kept, now);
         let user = kept.user.unwrap_or(now);
-        let want = for_launch(user, fps, low);
+        let want = for_launch(user, fps, graphics);
         for (i, v) in want.iter().enumerate() {
             if let Some(v) = v.filter(|_| want[i] != user[i]) {
                 kept.ours[i].retain(|o| *o != v);
@@ -361,7 +366,7 @@ fn apply_at(db: &Db, file: PathBuf, fps: u32, low: bool) -> Option<Undo> {
             }
         }
         save(db, &kept);
-        let undo = Undo { file: file.clone(), want, kept, fps, low };
+        let undo = Undo { file: file.clone(), want, kept, fps, graphics };
         if want == now {
             return Some(undo);
         }
@@ -651,9 +656,11 @@ mod tests {
 
     #[test]
     fn a_launch_changes_only_what_it_asks_for() {
-        assert_eq!(for_launch(MINE, 0, false), MINE);
-        assert_eq!(for_launch(MINE, 30, false), [Some(30), Some(19), Some(9)]);
-        assert_eq!(for_launch(MINE, 0, true), [Some(240), Some(1), Some(1)]);
+        assert_eq!(for_launch(MINE, 0, 0), MINE);
+        assert_eq!(for_launch(MINE, 30, 0), [Some(30), Some(19), Some(9)]);
+        assert_eq!(for_launch(MINE, 0, 1), [Some(240), Some(1), Some(1)]);
+        assert_eq!(for_launch(MINE, 60, 5), [Some(60), Some(11), Some(5)]);
+        assert_eq!(for_launch(MINE, 360, 10), [Some(360), Some(21), Some(10)]);
     }
 
     #[test]
@@ -681,7 +688,7 @@ mod tests {
         let db = Db::open_in_memory().unwrap();
         let f = TestFile::new("cycle", Some(XML));
 
-        let undo = apply_at(&db, f.0.clone(), 15, true).expect("the launch's values are written");
+        let undo = apply_at(&db, f.0.clone(), 15, 1).expect("the launch's values are written");
         assert_eq!(read(&f.text()), LOW);
         undo.put_back();
         assert_eq!(f.text(), XML, "the user's own are back");
@@ -692,7 +699,7 @@ mod tests {
         assert_eq!(f.text(), XML);
         // A launch finds them still there: it builds on the user's own and puts those back.
         f.put(&write(XML, LOW));
-        apply_at(&db, f.0.clone(), 30, false).unwrap().put_back();
+        apply_at(&db, f.0.clone(), 30, 0).unwrap().put_back();
         assert_eq!(f.text(), XML);
 
         // The user changes their own in Roblox: kept as theirs.
@@ -702,7 +709,7 @@ mod tests {
         assert_eq!(read(&f.text()), mine);
         assert_eq!(load(&db).user, Some(mine));
         // ... also while a launch's client reads its values: put_back leaves it.
-        let undo = apply_at(&db, f.0.clone(), 15, true).unwrap();
+        let undo = apply_at(&db, f.0.clone(), 15, 1).unwrap();
         f.put(&write(XML, [Some(60), Some(1), Some(1)]));
         undo.put_back();
         assert_eq!(read(&f.text()), [Some(60), Some(19), Some(9)]);
@@ -710,12 +717,12 @@ mod tests {
         // A launch that leaves Roblox alone writes nothing, but still holds on until its client
         // has read the file, and gives it the user's own rather than a closed client's.
         let now = f.text();
-        let undo = apply_at(&db, f.0.clone(), 0, false).expect("held until its client has read the file");
+        let undo = apply_at(&db, f.0.clone(), 0, 0).expect("held until its client has read the file");
         assert_eq!(f.text(), now);
         undo.put_back();
         assert_eq!(f.text(), now);
         f.put(&write(XML, LOW));
-        let undo = apply_at(&db, f.0.clone(), 0, false).unwrap();
+        let undo = apply_at(&db, f.0.clone(), 0, 0).unwrap();
         assert_eq!(read(&f.text()), [Some(60), Some(19), Some(9)]);
         undo.put_back();
 
@@ -730,8 +737,8 @@ mod tests {
         let db = Db::open_in_memory().unwrap();
         let f = TestFile::new("closing", Some(XML));
         // A launch at 15 and the lowest graphics left those in `ours`; this one is at 30.
-        apply_at(&db, f.0.clone(), 15, true).unwrap().put_back();
-        let mut undo = apply_at(&db, f.0.clone(), 30, true).unwrap();
+        apply_at(&db, f.0.clone(), 15, 1).unwrap().put_back();
+        let mut undo = apply_at(&db, f.0.clone(), 30, 1).unwrap();
         let want = [Some(30), Some(1), Some(1)];
         assert_eq!(read(&f.text()), want);
         undo.keep();
@@ -746,7 +753,7 @@ mod tests {
 
         // The client that closes was the user's own Roblox, on new settings: the launch's still
         // win while it starts, and the user's new ones are what goes back.
-        let mut undo = apply_at(&db, f.0.clone(), 30, false).unwrap();
+        let mut undo = apply_at(&db, f.0.clone(), 30, 0).unwrap();
         f.put(&write(XML, [Some(144), Some(19), Some(5)]));
         undo.keep();
         assert_eq!(read(&f.text()), [Some(30), Some(19), Some(5)]);
@@ -754,7 +761,7 @@ mod tests {
         assert_eq!(read(&f.text()), [Some(144), Some(19), Some(5)]);
 
         // Half written: left alone until it is whole.
-        let mut undo = apply_at(&db, f.0.clone(), 30, false).unwrap();
+        let mut undo = apply_at(&db, f.0.clone(), 30, 0).unwrap();
         f.put("<roblox>");
         undo.keep();
         assert_eq!(f.text(), "<roblox>");
@@ -778,7 +785,7 @@ mod tests {
         f.put(&write(XML, LOW)[..60]);
         assert!(!settle(&db, &f.0), "half written: look again");
         assert_eq!(load(&db).user, Some(MINE), "the user's own are untouched");
-        assert!(apply_at(&db, f.0.clone(), 15, true).is_none(), "a launch doesn't write over it");
+        assert!(apply_at(&db, f.0.clone(), 15, 1).is_none(), "a launch doesn't write over it");
         assert_eq!(f.text(), write(XML, LOW)[..60]);
     }
 
@@ -787,7 +794,7 @@ mod tests {
         let db = Db::open_in_memory().unwrap();
         let f = TestFile::new("readonly", Some(XML));
         set_readonly(&f.0, true).unwrap();
-        let undo = apply_at(&db, f.0.clone(), 15, true).expect("written despite read-only");
+        let undo = apply_at(&db, f.0.clone(), 15, 1).expect("written despite read-only");
         assert_eq!(read(&f.text()), LOW);
         assert!(std::fs::metadata(&f.0).unwrap().permissions().readonly());
         undo.put_back();
@@ -800,7 +807,7 @@ mod tests {
     fn starts_a_missing_file() {
         let db = Db::open_in_memory().unwrap();
         let f = TestFile::new("missing", None);
-        let undo = apply_at(&db, f.0.clone(), 15, true).expect("written to a new file");
+        let undo = apply_at(&db, f.0.clone(), 15, 1).expect("written to a new file");
         assert_eq!(read(&f.text()), LOW);
         undo.put_back();
         assert_eq!(read(&f.text()), [None; 3], "the user had none of them");
@@ -811,7 +818,7 @@ mod tests {
         assert_eq!(f.text(), roblox);
 
         let none = TestFile::new("missing-alone", None);
-        apply_at(&db, none.0.clone(), 0, false).expect("held until read").put_back();
+        apply_at(&db, none.0.clone(), 0, 0).expect("held until read").put_back();
         assert!(!none.0.exists(), "leaving Roblox alone creates nothing");
     }
 

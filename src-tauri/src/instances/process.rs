@@ -62,6 +62,17 @@ pub fn unreadable_roblox_pids() -> Vec<u32> {
     out
 }
 
+/// Filter session conflicts to the Windows desktop that shares this login storage.
+pub(crate) fn in_current_session(pid: u32) -> bool {
+    use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
+    let (mut ours, mut other) = (0, 0);
+    unsafe {
+        ProcessIdToSessionId(std::process::id(), &mut ours).is_err()
+            || ProcessIdToSessionId(pid, &mut other).is_err()
+            || ours == other
+    }
+}
+
 /// Roblox's own helper executables that can inherit or hold `ROBLOX_singletonEvent` even after
 /// `RobloxPlayerBeta.exe` has exited.
 pub fn is_roblox_helper(exe: &str) -> bool {

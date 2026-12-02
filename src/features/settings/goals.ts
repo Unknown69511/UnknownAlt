@@ -12,7 +12,7 @@ export type Goal = { id: string; icon: IconName; title: Key; say: Key; start: re
 const LISTED: readonly Goal[] = [
   {
     id: "many", icon: "accounts", title: "settings.goal.many", say: "settings.goal.manySay",
-    start: ["multi", "launchDelay"], tune: ["protectLogin", "protectMain", "launchArgs"], links: ["launch.windowLayout", "launch.fpsCap", "acct.main"],
+    start: ["multi", "launchDelay"], tune: ["protectMain", "launchArgs"], links: ["launch.windowLayout", "launch.fpsCap", "acct.main"],
   },
   {
     id: "online", icon: "refresh", title: "settings.goal.online", say: "settings.goal.onlineSay",
