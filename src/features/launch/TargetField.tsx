@@ -1,10 +1,11 @@
-import { useEffect, useRef, type CSSProperties, type Dispatch, type ReactNode, type SetStateAction } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { api } from "../../api";
 import { useGame } from "../../data";
 import { t } from "../../i18n";
 import { Input } from "../../ui/Field";
+import { useGameSearch } from "../discover/catalog";
 import { Collapse, Swap } from "../../ui/motion";
-import { placeOf, readDraft, targetPlace, targetText, type Draft, type Tone } from "./target";
+import { draftFor, placeOf, readDraft, targetPlace, targetText, type Draft, type Tone } from "./target";
 import "./launch.css";
 
 /** A parse's tone as a shape and a status hue (never the accent). */
@@ -32,6 +33,18 @@ export function TargetField({ draft, setDraft, id = "launch-target", autoFocus, 
   const field = useRef<HTMLInputElement>(null);
   const pasted = useRef(false);
   const { text } = draft;
+  const [focused, setFocused] = useState(false);
+  const [term, setTerm] = useState("");
+  const words = text.trim();
+  const canSearch = focused && !disabled && !draft.favId && words.length >= 3
+    && words.length <= 100 && !/^[@\d]|[/:?.]/.test(words) && /\p{L}/u.test(words);
+  useEffect(() => {
+    if (!canSearch) return;
+    const timer = setTimeout(() => setTerm(words), 350);
+    return () => clearTimeout(timer);
+  }, [canSearch, words]);
+  const suggestions = useGameSearch(canSearch && term === words ? term : "").data?.games.slice(0, 5) ?? [];
+  const choose = (placeId: number) => setDraft(draftFor({ kind: "place", placeId, launchData: null }));
   const known = draft.parsed?.text === text && draft.parsed.value.kind === "target" ? draft.parsed.value.target : null;
   const targetPlaceId = known ? targetPlace(known) : draft.parsed?.value.kind === "jobIdOnly" ? placeOf(draft.place) : null;
   const game = useGame(targetPlaceId).data ?? null;
@@ -72,8 +85,15 @@ export function TargetField({ draft, setDraft, id = "launch-target", autoFocus, 
         disabled={disabled}
         value={text}
         onPaste={() => void (pasted.current = true)}
-        onKeyDown={() => void (pasted.current = false)}
-        onFocus={(e) => masked && e.currentTarget.select()}
+        onKeyDown={(e) => {
+          pasted.current = false;
+          if (e.key === "Enter" && !e.ctrlKey && !e.metaKey && suggestions.length) {
+            e.preventDefault();
+            choose(suggestions[0].rootPlaceId);
+          }
+        }}
+        onFocus={(e) => { setFocused(true); if (masked) e.currentTarget.select(); }}
+        onBlur={() => setFocused(false)}
         // Else the click that focused it puts the caret back.
         onMouseUp={(e) => masked && e.preventDefault()}
         onChange={(e) => {
@@ -81,7 +101,13 @@ export function TargetField({ draft, setDraft, id = "launch-target", autoFocus, 
           setDraft((d) => ({ ...d, text: v, favId: null, note: null }));
         }}
       />
-      <Collapse open={!!text.trim()}>
+      {suggestions.length > 0 && <ul className="well p-1.5" aria-label={t("palette.gameMatches")}>
+        {suggestions.map((game) => <li key={game.universeId}>
+          <button type="button" className="menu-item w-full text-start" onMouseDown={(e) => e.preventDefault()}
+            onClick={() => choose(game.rootPlaceId)}>{game.name}</button>
+        </li>)}
+      </ul>}
+      <Collapse open={!!text.trim() && suggestions.length === 0}>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 min-h-11">
           <span aria-hidden="true" className="launch-mark">
             <Swap k={tone} variant="blur">

@@ -53,7 +53,7 @@ static LOGIN_ACTIVE: AtomicBool = AtomicBool::new(false);
 /// login page's fields; never stored.
 pub struct LoginFill {
     pub username: String,
-    pub password: Secret,
+    pub password: Option<Secret>,
 }
 
 /// What fills Roblox's login form (pure): on www.roblox.com's top frame only, once its fields
@@ -72,7 +72,7 @@ const timer = setInterval(() => {
   if (u && p) {
     clearInterval(timer);
     if (!u.value) set(u, user);
-    if (!p.value) set(p, pass);
+    if (pass && !p.value) set(p, pass);
     p.focus();
   } else if (++tries >= 100) clearInterval(timer);
 }, 200);"#;
@@ -104,7 +104,7 @@ pub async fn capture_login(app: &AppHandle, data_dir: &Path, fill: Option<&Login
         .general_autofill_enabled(false)
         .on_navigation(allowed_sign_in)
         .build()?;
-    let script = fill.map(|f| fill_script(&f.username, f.password.expose()));
+    let script = fill.map(|f| fill_script(&f.username, f.password.as_ref().map_or("", |password| password.expose())));
     let (pid, cookie) = match harden(window.as_ref(), None, script, true).await {
         // A Google / Apple sign-in left by an earlier window goes before the page loads.
         Ok(pid) => match (clear_cookies_async(window.as_ref(), false).await, window.navigate(login)) {

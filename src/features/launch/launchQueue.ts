@@ -141,7 +141,7 @@ async function runLocal(jobs: Job[]) {
         timer = window.setTimeout(() => step(t("launch.step.starting")), 800);
         // Its client is the account's first one that starts after this (a bootstrapper changes the pid).
         setRow(id, n, { at: Date.now() });
-        const info = moveFrom ? await api.instanceMove(moveFrom, target, fpsCap) : await api.launch(a.id, target, fpsCap);
+        const info = moveFrom ? await api.instanceMove(moveFrom, target, fpsCap) : await api.launch(a.id, target, fpsCap, "draft" in where ? where.draft.favId : undefined);
         if (!current()) return;
         launched(a, info);
         setRow(id, n, { stage: { kind: "starting" } });
@@ -193,7 +193,7 @@ export async function launchSame(accounts: AccountSummary[], where: Where, opts:
     if (g !== gen) return;
     step(t("launch.step.batch"));
     const delayMs = queryClient.getQueryData<Settings>(qk.settings)?.launchDelayMs ?? 6000;
-    const batchId = await api.bulkLaunch({ accountIds: accounts.map((a) => a.id), target, delayMs, sameServer: opts.sameServer ?? "off", fpsCap: opts.fpsCap || null });
+    const batchId = await api.bulkLaunch({ accountIds: accounts.map((a) => a.id), target, delayMs, sameServer: opts.sameServer ?? "off", fpsCap: opts.fpsCap || null, favouriteId: "draft" in where ? where.draft.favId ?? undefined : undefined });
     if (g !== gen) return;
     // On show before this returns, even if its first bulk://progress is still on the way.
     const now = bulk()?.batchId === batchId ? null : await api.bulkCurrent().catch(() => null);

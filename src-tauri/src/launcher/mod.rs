@@ -145,7 +145,7 @@ fn args_for(s: &App, account_id: i64) -> Result<Vec<String>> {
 /// once the client has started; a task keeps `client_settings::LOCK` until the client has read
 /// the file and the user's own are back, so the next launch waits for that, not the caller.
 /// `AppError::Locked` when the vault is locked; cookie errors as the API client maps them.
-pub async fn launch(s: &App, account_id: i64, target: &LaunchTarget, fps_cap: Option<u32>, admission_epoch: u64, kills: u64, batch_id: Option<&str>) -> Result<LaunchInfo> {
+pub async fn launch(s: &App, account_id: i64, target: &LaunchTarget, fps_cap: Option<u32>, favourite_id: Option<i64>, admission_epoch: u64, kills: u64, batch_id: Option<&str>) -> Result<LaunchInfo> {
     let cancelled = || s.bulk.kills() != kills || batch_id.is_some_and(|id| s.bulk.account_cancelled(id, account_id));
     // First: the previous launch's client may still be reading the settings file, and this
     // launch's exe, ticket and start time should come after that wait, not before it.
@@ -204,13 +204,18 @@ pub async fn launch(s: &App, account_id: i64, target: &LaunchTarget, fps_cap: Op
     let settings = crate::performance::overlay(&global, account.profile.as_ref());
     // The account's own cap, then its own profile's, then its groups': what is set on the account wins.
     let own_cap = s.db.account(account_id)?.fps_cap;
+    use crate::model::AltLaunchPreset::*;
+    let preset = if account.main || account.full_quality { None } else { crate::performance::launch_preset(s, favourite_id, join.place_id()) };
+    let cap = preset.map(|value| match value { UltraAlts => 5, MaxAlts => 10, Balanced => 60, RobloxDefaults => 0 });
+    let limited = preset.map_or(settings.low_graphics, |value| matches!(value, UltraAlts | MaxAlts));
+    let lightweight = preset.map_or(settings.lighter_rendering, |value| matches!(value, UltraAlts | MaxAlts));
     let fps = main.as_ref().map_or_else(
-        || fps_cap.or(own_cap).or(account.profile.as_ref().and_then(|p| p.fps_cap)).or(account.fps_cap).unwrap_or(global.fps_cap),
+        || fps_cap.or(own_cap).or(cap).or(account.profile.as_ref().and_then(|p| p.fps_cap)).or(account.fps_cap).unwrap_or(global.fps_cap),
         |m| m.fps,
     );
-    let graphics = main.as_ref().map_or_else(|| u8::from(settings.low_graphics && !account.full_quality), |m| m.graphics);
+    let graphics = main.as_ref().map_or_else(|| u8::from(limited && !account.full_quality), |m| m.graphics);
     let undo = client_settings::apply(&s.db, fps, graphics);
-    let lighter = (main.is_none() && settings.lighter_rendering && !account.full_quality).then_some(&settings.render_flags);
+    let lighter = (main.is_none() && lightweight && !account.full_quality).then_some(&settings.render_flags);
     let custom = match (account.main, settings.custom_flags_scope) {
         (false, FlagScope::Global) => &settings.custom_flags,
         _ => &account.custom_flags,

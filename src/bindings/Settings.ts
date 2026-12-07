@@ -11,6 +11,8 @@ import type { MemThrottle } from "./MemThrottle";
 import type { NumberFormat } from "./NumberFormat";
 import type { RenderFlags } from "./RenderFlags";
 import type { TabLayout } from "./TabLayout";
+import type { SeasonalTouches } from "./SeasonalTouches";
+import type { WindowNames } from "./WindowNames";
 import type { Theme } from "./Theme";
 import type { WindowLayout } from "./WindowLayout";
 
@@ -34,7 +36,7 @@ corners: number,
 /**
  * How much of the theme's background covers a custom background image, 0-95 %.
  */
-backgroundDim: number, backgroundMotion: BackgroundMotion, density: Density, 
+backgroundDim: number, backgroundMotion: BackgroundMotion, seasonalTouches: SeasonalTouches, automaticBackupHours: number, keepPcAwake: boolean, closeAltsAt: number, streamerMode: boolean, sessionMaintenance: boolean, loadShield: boolean, highMemoryProtection: boolean, nextClientHotkey: string, previousClientHotkey: string, windowNames: WindowNames, density: Density,
 /**
  * Master-password mode only.
  */
@@ -65,7 +67,7 @@ launchDelayMs: number,
  * Relaunch a client Roblox disconnects (kicked, server shut down, connection lost; not the
  * player's own Leave or a sign-in elsewhere) into the same target, within the breaker.
  */
-autoRejoin: boolean, 
+autoRejoin: boolean, rejoinSameServer: boolean, recoverStuckLaunches: boolean,
 /**
  * Relaunch a client that ended without UnknownALT closing it or stopped responding (a window
  * closed by hand looks the same, so it is opt-in), within the breaker.

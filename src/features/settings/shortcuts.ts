@@ -19,6 +19,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   // Settings' Performance area (once its own view): the shell's key handler opens it.
   { id: "performance", label: "settings.shortcut.performance", combo: "Ctrl+9" },
   { id: "add", label: "settings.shortcut.add", combo: "Ctrl+N" },
+  { id: "palette", label: "palette.title", combo: "Ctrl+K" },
   { id: "find", label: "settings.shortcut.filter", combo: "Ctrl+F" },
   { id: "selectAll", label: "settings.shortcut.selectAll", combo: "Ctrl+A" },
   { id: "validate", label: "settings.shortcut.validate", combo: "Ctrl+R" },

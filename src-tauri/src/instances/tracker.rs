@@ -6,7 +6,7 @@ use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 
 use super::logwatch::{self, LogFacts};
 use super::metrics::{MEM_STRIKES, mem_strikes, mem_throttled};
@@ -204,6 +204,34 @@ pub fn reserve(slots: &mut Vec<i64>, accounts: &[i64], live: &dyn Fn(i64) -> boo
     }
 }
 
+/// This optional policy closes at most one background alt per minute after sustained pressure.
+fn memory_protection(app: &tauri::AppHandle, state: &crate::App, enabled: bool) {
+    static PRESSURE: std::sync::Mutex<(Option<std::time::Instant>, Option<std::time::Instant>)> =
+        std::sync::Mutex::new((None, None));
+    let mut timers = PRESSURE.lock().unwrap_or_else(|e| e.into_inner());
+    let high = enabled && !state.tracker.paused() && state.metrics.system().is_some_and(|value|
+        value.mem_total_mb > 0.0 && value.mem_used_mb / value.mem_total_mb >= 0.96);
+    if !high { timers.0 = None; return; }
+    let now = std::time::Instant::now();
+    if now.duration_since(*timers.0.get_or_insert(now)) < Duration::from_secs(30)
+        || timers.1.is_some_and(|last| now.duration_since(last) < Duration::from_secs(60)) { return; }
+    let mut protected = super::limits::played(state);
+    if let Some(id) = crate::farm::settings(&state.db).ok().and_then(|settings| settings.priority_account) { protected.push(id); }
+    let front = super::process::foreground_pid();
+    let Some(client) = state.tracker.list().into_iter().filter(|i| i.state == InstanceState::InGame
+        && !i.held && !protected.contains(&i.account_id) && Some(i.pid) != front).max_by_key(|i| i.started_at) else { return; };
+    timers.1 = Some(now);
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let s = app.state::<crate::App>();
+        let valid = s.db.main_account_id().is_ok_and(|main| main != Some(client.account_id))
+            && s.tracker.get(&client.id).is_some_and(|i| i.state == InstanceState::InGame && !i.held && Some(i.pid) != super::process::foreground_pid());
+        if valid && crate::commands::close_timed(&app, &client.id).await.is_ok() {
+            crate::commands::notice(&app, false, "Windows memory protection closed a background alt.");
+        }
+    });
+}
+
 /// What a restarted UnknownALT needs to follow a running client again (`readopt`), kept in the
 /// database while the client runs (`persist`).
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -216,6 +244,10 @@ pub struct Saved {
     offset: u64,
     facts: LogFacts,
     in_game_at: Option<i64>,
+    #[serde(default)]
+    session_at: Option<i64>,
+    #[serde(default)]
+    favourite_id: Option<i64>,
 }
 
 /// A client that ended badly (`crash_kind`), for the crash history.
@@ -296,6 +328,7 @@ struct Entry {
     loading_since: Option<i64>,
     /// The server last handed out by `take_servers`.
     server_seen: Option<String>,
+    server_public: bool,
     /// Memory samples in a row over `Settings.mem_restart_mb` (`check_memory`).
     mem_strikes: u32,
     /// Its private memory at the last sample, MB.
@@ -309,6 +342,7 @@ struct Entry {
     /// Unix ms the user started this run of the account: a rejoin or restart keeps it
     /// (`carry_session`), so "close after" counts the whole run.
     session_at: i64,
+    favourite_id: Option<i64>,
     /// Handed out by `first_in_game`, so "Minimize on launch" is done with it.
     window_seen: bool,
     /// A failure to read its log was already logged at warn (later ones go to debug).
@@ -362,6 +396,7 @@ impl Entry {
     fn new(inst: Instance, btid: i64, start_time: Option<u64>, adopted: bool) -> Entry {
         Entry {
             session_at: inst.started_at,
+            favourite_id: None,
             inst,
             btid,
             start_time,
@@ -386,6 +421,7 @@ impl Entry {
             teleport_at: None,
             loading_since: None,
             server_seen: None,
+            server_public: false,
             mem_strikes: 0,
             mem_mb: 0,
             mem_restart: false,
@@ -534,7 +570,7 @@ impl Tracker {
                 let (_, start_time) = client_of(e)?;
                 let (log, facts) = (e.log.clone(), e.facts.clone());
                 let inst = Instance { afk_at: None, afk_status: Default::default(), ..e.inst.clone() };
-                Some(Saved { inst, btid: e.btid, start_time, log, offset: e.offset, facts, in_game_at: e.in_game_at })
+                Some(Saved { inst, btid: e.btid, start_time, log, offset: e.offset, facts, in_game_at: e.in_game_at, session_at: Some(e.session_at), favourite_id: e.favourite_id })
             })
             .collect()
     }
@@ -597,8 +633,12 @@ impl Tracker {
             out.push((s.inst.pid, s.start_time));
             let mut e = Entry::new(s.inst, s.btid, Some(s.start_time), true);
             (e.log, e.offset, e.facts, e.in_game_at) = (s.log, s.offset, s.facts, s.in_game_at);
+            e.session_at = s.session_at.unwrap_or(e.inst.started_at).min(e.inst.started_at);
+            e.favourite_id = s.favourite_id;
             // "Minimize on launch" was done with it before.
             e.window_seen = true;
+            // A remembered game could have been reached through a private teleport.
+            e.server_seen.clone_from(&e.facts.job_id);
             entries.push(e);
         }
         // Layout slots in launch order, so new clients go after them, not over them.
@@ -699,6 +739,12 @@ impl Tracker {
             {
                 // Where a teleport leads may need a code too, and its log doesn't say.
                 let private = e.server_seen.is_some() || matches!(e.inst.target, LaunchTarget::PrivateLink { .. } | LaunchTarget::PrivateAccess { .. });
+                let target_place = match &e.inst.target {
+                    LaunchTarget::Place { place_id, launch_data: None } => Some(*place_id),
+                    LaunchTarget::Server { place_id, job_id } if job_id == job => Some(*place_id),
+                    _ => None,
+                };
+                e.server_public = !private && target_place == Some(place) && uuid::Uuid::parse_str(job).is_ok();
                 out.push((e.inst.account_id, crate::model::ServerVisit { place_id: place, job_id: job.clone(), private, joined_at: crate::commands::now_ms() }));
                 e.server_seen = Some(job.clone());
             }
@@ -1126,8 +1172,12 @@ impl Tracker {
                     let i = &e.inst;
                     // A server shutdown (288), a failed join (never reached InGame), or a repeated
                     // rejoin to a fixed job id falls back to the place instead of looping on a dead server.
-                    let shutdown = e.facts.reason.as_deref().is_some_and(|r| r.ends_with(" 288"));
+                    let shutdown = e.facts.reason.as_deref().is_some_and(super::reasons::use_other_server);
                     let fallback_place = shutdown || e.in_game_at.is_none() || i.rejoins > 0;
+                    let last_server = (!fallback_place && cause == CrashKind::Disconnect && e.server_public
+                        && e.server_seen == e.facts.job_id && e.facts.reason.as_deref().is_some_and(super::reasons::connection_lost))
+                        .then(|| e.facts.place_id.zip(e.facts.job_id.as_ref()))
+                        .flatten().map(|(place_id, job_id)| LaunchTarget::Server { place_id, job_id: job_id.clone() });
                     out.push(Rejoin {
                         from: i.id.clone(),
                         account_id: i.account_id,
@@ -1135,6 +1185,8 @@ impl Tracker {
                         rejoins: i.rejoins + 1,
                         cause,
                         fallback_place,
+                        last_server,
+                        stalled_launch: i.launch_stalled && e.hung(),
                     });
                 }
             }
@@ -1204,6 +1256,26 @@ impl Tracker {
             .filter(|e| close_h > 0 && !e.closing && e.inst.state != InstanceState::Exited && now - e.session_at >= after && !skip.contains(&e.inst.id))
             .map(|e| e.inst.id.clone())
             .collect()
+    }
+
+    /// Scheduled automatic actions for clients that are currently eligible.
+    pub fn action_deadlines(&self, close_h: u32, restart_h: u32, skip: &[String]) -> Vec<(String, Option<i64>, Option<i64>)> {
+        if self.paused() || (close_h == 0 && restart_h == 0) { return Vec::new(); }
+        self.entries().iter().filter(|e| !e.closing && !e.inst.held && e.inst.state != InstanceState::Exited && !skip.contains(&e.inst.id))
+            .map(|e| (
+                e.inst.id.clone(),
+                (close_h > 0).then(|| e.session_at.saturating_add(i64::from(close_h) * 3_600_000)),
+                (restart_h > 0 && e.inst.state == InstanceState::InGame)
+                    .then(|| e.inst.started_at.saturating_add(i64::from(restart_h) * 3_600_000)),
+            )).collect()
+    }
+
+    pub fn set_favourite(&self, id: &str, favourite: Option<i64>) {
+        if let Some(entry) = self.entries().iter_mut().find(|entry| entry.inst.id == id) { entry.favourite_id = favourite; }
+    }
+
+    pub fn favourite(&self, id: &str) -> Option<i64> {
+        self.entries().iter().find(|entry| entry.inst.id == id).and_then(|entry| entry.favourite_id)
     }
 
     /// A relaunch (`to`) goes on with the run its old client (`from`) was of.
@@ -1479,9 +1551,49 @@ impl Tracker {
                         let done = logwatch::clean(&dir, &s.tracker.live_logs());
                         log::info!("cleaned {} Roblox logs ({} MB)", done.files, done.bytes >> 20);
                     }
+                    if sample_at && !crate::data_dir_overridden() {
+                        let mode = if v.streamer_mode { crate::model::WindowNames::Off } else { v.window_names };
+                        super::client_windows::sync_names(&s, mode);
+                        memory_protection(&handle, &s, v.high_memory_protection);
+                    }
+                    if sample_at && v.keep_pc_awake && s.tracker.any_running() && !crate::data_dir_overridden() {
+                        // Reset Windows' idle sleep timer. No display wake or permanent power change.
+                        use windows::Win32::System::Power::{ES_SYSTEM_REQUIRED, SetThreadExecutionState};
+                        unsafe { let _ = SetThreadExecutionState(ES_SYSTEM_REQUIRED); }
+                    }
+                    if clean_logs && !crate::data_dir_overridden() && !crate::update_handoff::health_pending() {
+                        let _ = s.db.prune_activity(crate::commands::now_ms());
+                        if let Err(error) = crate::automatic_backup::due(&s.db, v.automatic_backup_hours) {
+                            log::warn!("Scheduled backup could not be created: {error}");
+                        }
+                    }
+                    let now = crate::commands::now_ms();
+                    if v.close_alts_at > 0 && v.close_alts_at <= now && !crate::data_dir_overridden() {
+                        // Consume the saved one-shot deadline before dispatch, guarding a concurrent edit.
+                        let due = {
+                            let _guard = s.db.settings_change();
+                            s.db.settings().is_ok_and(|mut current| {
+                                if current.close_alts_at <= 0 || current.close_alts_at > now { return false; }
+                                current.close_alts_at = 0;
+                                s.db.save_settings(&current).is_ok()
+                            })
+                        };
+                        if due {
+                            let app = handle.clone();
+                            tauri::async_runtime::spawn(async move {
+                                let s = app.state::<crate::App>();
+                                if let Err(error) = crate::commands::close_running(&s).await {
+                                    crate::commands::notice(&app, true, error.message());
+                                }
+                                let _ = app.emit("settings://changed", ());
+                            });
+                        }
+                    }
                     for (account, visit) in s.tracker.take_servers() {
                         if let Err(e) = s.db.add_server(account, &visit) {
                             log::warn!("could not record a server of account {account}: {e}");
+                        } else {
+                            crate::activity::record(&s.db, crate::activity::Kind::Joined, Some(account), Some(visit.place_id));
                         }
                     }
                     let now = crate::commands::now_ms();
@@ -1517,6 +1629,14 @@ impl Tracker {
                         if let Err(e) = s.db.add_crash(&row) {
                             log::warn!("could not record the end of instance {}: {e}", c.instance_id);
                         }
+                        let activity = match c.kind {
+                            CrashKind::Disconnect => crate::activity::Kind::Disconnected,
+                            CrashKind::Crash => crate::activity::Kind::Crashed,
+                            CrashKind::Hang => crate::activity::Kind::Hung,
+                            CrashKind::Mem => crate::activity::Kind::MemoryRestart,
+                            CrashKind::Timed => crate::activity::Kind::TimedRestart,
+                        };
+                        crate::activity::record(&s.db, activity, Some(c.account_id), c.place_id);
                         // UnknownAlt closed that one itself, for its memory or its timer.
                         if !matches!(c.kind, CrashKind::Mem | CrashKind::Timed) {
                             let handle = handle.clone();
@@ -1630,7 +1750,7 @@ impl Tracker {
             (e.inst.relaunching, e.inst.relaunch_problem) = (old.inst.relaunching, old.inst.relaunch_problem.clone());
             let had_game = old.in_game_at.is_some();
             (e.mem_strikes, e.mem_mb, e.mem_restart) = (old.mem_strikes, old.mem_mb, old.mem_restart);
-            (e.timed, e.timed_restart, e.session_at) = (old.timed, old.timed_restart, old.session_at);
+            (e.timed, e.timed_restart, e.session_at, e.favourite_id) = (old.timed, old.timed_restart, old.session_at, old.favourite_id);
             // take_playtime may have handed its time out since (the exit flush): not counted twice.
             e.played = old.played.clone();
             if let Some(kind) = settle(e, now) {
@@ -1745,6 +1865,8 @@ pub struct Rejoin {
     /// True after a server shutdown (288), failed join, or repeat rejoin: a `Server` target falls
     /// back to its `Place` so UnknownAlt doesn't loop on a dead job id.
     pub fallback_place: bool,
+    pub last_server: Option<LaunchTarget>,
+    pub stalled_launch: bool,
 }
 
 /// Why a client is worth launching again, if it is (pure; the settings and the crash breaker
@@ -1758,7 +1880,7 @@ pub struct Rejoin {
 /// Never when the player left (reason 285 / 273) or another client replaced it. `by_itself`: it
 /// ended with the "Closed unexpectedly" note (`Entry::by_itself`).
 pub fn wants_rejoin(inst: &Instance, facts: &LogFacts, hung: bool, by_itself: bool) -> Option<CrashKind> {
-    if facts.left || facts.replaced || idle_disconnect(facts) {
+    if facts.left || facts.replaced || idle_disconnect(facts) || facts.reason.as_deref().is_some_and(super::reasons::stop) {
         return None;
     }
     match inst.state {
@@ -2010,6 +2132,9 @@ fn settle(e: &mut Entry, now: i64) -> Option<CrashKind> {
         e.in_game_at = Some(now);
     }
     if !e.facts.teleporting {
+        e.teleport_at = None;
+    } else if e.facts.disconnected && e.facts.reason.as_deref().is_some_and(super::reasons::teleport_failed) {
+        e.facts.teleporting = false;
         e.teleport_at = None;
     } else if now - *e.teleport_at.get_or_insert(now) >= TELEPORT_MS {
         log::info!("instance {}: its teleport didn't reach a game in {} s", e.inst.id, TELEPORT_MS / 1000);
@@ -3048,8 +3173,8 @@ mod tests {
         poll(start + 2_000);
         assert_eq!(state(&t, &kicked).0, Disconnected);
         assert_eq!(state(&t, &closed), (Exited, note("Closed unexpectedly"), 300));
-        let crash = Rejoin { from: closed.clone(), account_id: 1, target: target(), rejoins: 1, cause: CrashKind::Crash, fallback_place: false };
-        let kick = Rejoin { from: kicked.clone(), account_id: 7, target: follow.clone(), rejoins: 2, cause: CrashKind::Disconnect, fallback_place: true };
+        let crash = Rejoin { from: closed.clone(), account_id: 1, target: target(), rejoins: 1, cause: CrashKind::Crash, fallback_place: false, last_server: None, stalled_launch: false };
+        let kick = Rejoin { from: kicked.clone(), account_id: 7, target: follow.clone(), rejoins: 2, cause: CrashKind::Disconnect, fallback_place: true, last_server: None, stalled_launch: false };
         assert_eq!(t.take_rejoins(), vec![kick, crash]);
         assert!(t.take_rejoins().is_empty());
         // The crash went to the history; the disconnect hasn't ended yet.
@@ -3223,7 +3348,7 @@ mod tests {
         t.set_rejoins(&id, 5);
         append(&log, &["[FLog::Network] Sending disconnect with reason: 267".into()]);
         poll(start + 2_000);
-        assert_eq!(t.take_rejoins(), vec![Rejoin { from: id.clone(), account_id: 1, target: target(), rejoins: 6, cause: CrashKind::Disconnect, fallback_place: true }]);
+        assert_eq!(t.take_rejoins(), vec![Rejoin { from: id.clone(), account_id: 1, target: target(), rejoins: 6, cause: CrashKind::Disconnect, fallback_place: true, last_server: None, stalled_launch: false }]);
         assert!(t.still_wants_rejoin(&id));
 
         // Closed by the user during the launch delay: no longer wanted at once, then ended as

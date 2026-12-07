@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import "./dashboard.css";
 import { api, asError, type AccountSummary, type Favourite, type GameInfo, type Instance } from "../../api";
 import { qk, useInstances, useSetSettings, useSettings } from "../../data";
 import { fmtList, t } from "../../i18n";
 import { Skeleton } from "../../ui/Bits";
+import { ConfirmDialog } from "../../ui/Dialog";
 import { Button } from "../../ui/Button";
 import { DUR, riseIn, STAGGER, staggerDelay, Swap, useFlip, useFreshItems } from "../../ui/motion";
 import { friendly, toastError } from "../../ui/Toast";
@@ -114,6 +115,22 @@ function Clients({ accounts, home, list, running, detailed, setDetailed, extra }
   const nameOf = (i: Instance) => clientName(i, byId.get(i.accountId));
   const shown = homeSorted(running, home.order);
   const ids = shown.map((i) => i.id);
+  const [selecting, setSelecting] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const checked = ids.filter((id) => selected.has(id));
+  async function apply(action: "restore" | "minimize" | "hold" | "giveBack" | "close") {
+    if (!checked.length || bulkBusy) return;
+    setBulkBusy(true);
+    try { await api.instanceBulkAction(checked, action); }
+    catch (e) { toastError(e); }
+    finally { setBulkBusy(false); setConfirm(false); }
+  }
+  const toggleSelection = () => {
+    if (selecting) setSelected(new Set());
+    setSelecting((value) => !value);
+  };
   const grid = useRef<HTMLElement | null>(null);
   const hold = useFlip(grid, { key: ids.join() });
   const drag = useGridDrag((from, over) => {
@@ -135,6 +152,14 @@ function Clients({ accounts, home, list, running, detailed, setDetailed, extra }
   const games = [...new Set(running.flatMap((i) => (i.state !== "inGame" || i.placeId === null ? [] : [i.placeId])))].map((id) => qc.getQueryData<GameInfo>(qk.game(id))?.name).filter((n): n is string => !!n);
   const sub = [games.length > 0 && t("home.in", { games: fmtList(games) }), settings?.autoRejoin ? t("home.autoRejoinOn") : t("home.autoRejoinOff")].filter(Boolean).join(" ");
   const limited = list.find((i) => i.id === limitsFor);
+  const closeAt = settings?.closeAltsAt ?? 0;
+  const clocks = useQuery({ queryKey: ["clientActionDeadlines", settings?.closeAfterH, settings?.restartEveryH, ids],
+    queryFn: api.clientActionDeadlines, enabled: !!(settings?.closeAfterH || settings?.restartEveryH) && ids.length > 0,
+    staleTime: 10_000, refetchInterval: 15_000, refetchIntervalInBackground: false }).data;
+  const deadlines = new Map((clocks ?? []).map(([id, close, restart]) => [id, { close, restart }]));
+  const overnight = [settings && !settings.autoRejoin ? t("home.autoRejoinOff") : "",
+    accounts.some((a) => !a.main && (a.status === "invalid" || a.status === "challenged")) ? t("reauth.needs") : "",
+  ].filter(Boolean);
 
   // The first paint's cards rise one after another; later ones as they come. Glides wait till they're up.
   const fresh = useFreshItems(ids);
@@ -204,9 +229,27 @@ function Clients({ accounts, home, list, running, detailed, setDetailed, extra }
         <div className="home-head-end">
           {/* Once the header is measured: the pill's first size is its folded one, with no spring. */}
           {fold !== null && <HomeToolbar running={running.length} fold={fold} detailed={detailed} onDetailed={density} />}
+          <Button size="sm" aria-pressed={selecting} onClick={toggleSelection}>{t("clients.selectMode")}</Button>
           {extra}
         </div>
       </header>
+      {selecting && <div className="panel flex flex-wrap items-center gap-2 px-3 py-2">
+        <Button size="sm" onClick={() => setSelected(new Set(checked.length === ids.length ? [] : ids))}>
+          {t(checked.length === ids.length ? "clients.clear" : "clients.all")}
+        </Button>
+        <span className="text-sm text-fg-2 me-auto" role="status">{t("clients.selected", { n: checked.length })}</span>
+        <Button size="sm" disabled={bulkBusy || !checked.length} onClick={() => void apply("restore")}>{t("dashboard.restore")}</Button>
+        <Button size="sm" disabled={bulkBusy || !checked.length} onClick={() => void apply("minimize")}>{t("dashboard.minimize")}</Button>
+        <Button size="sm" disabled={bulkBusy || !checked.length} onClick={() => void apply("hold")}>{t("clients.hold")}</Button>
+        <Button size="sm" disabled={bulkBusy || !checked.length} onClick={() => void apply("giveBack")}>{t("clients.giveBack")}</Button>
+        <Button size="sm" variant="danger" disabled={bulkBusy || !checked.length} onClick={() => setConfirm(true)}>{t("clients.close")}</Button>
+      </div>}
+      <ConfirmDialog open={confirm} busy={bulkBusy} onClose={() => !bulkBusy && setConfirm(false)}
+        onConfirm={() => void apply("close")} title={t("clients.close")} confirmLabel={t("clients.close")} text={t("clients.closeHint")} />
+      {overnight.length > 0 && <details className="panel px-3 py-2">
+        <summary className="cursor-pointer text-sm font-semibold">{t("clients.overnight")}</summary>
+        <ul className="text-sm text-fg-2 py-2">{overnight.map((warning) => <li key={warning}>{warning}</li>)}</ul>
+      </details>}
       <Trouble list={list} byId={byId} />
       <span className="sr-only" aria-live="polite">{drag.moved}</span>
       <section ref={setGrid} aria-label={t("launch.running.title")} className="home-grid">
@@ -227,6 +270,13 @@ function Clients({ accounts, home, list, running, detailed, setDetailed, extra }
             defaultFps={settings?.fpsCap ?? 0}
             fps={fps}
             now={now}
+            closeAt={Math.min(closeAt || Number.POSITIVE_INFINITY, deadlines.get(i.id)?.close ?? Number.POSITIVE_INFINITY)}
+            restartAt={deadlines.get(i.id)?.restart ?? 0}
+            selection={selecting ? { selected: selected.has(i.id), toggle: () => setSelected((previous) => {
+              const next = new Set(previous);
+              if (next.has(i.id)) next.delete(i.id); else next.add(i.id);
+              return next;
+            }) } : undefined}
           />
         ))}
       </section>

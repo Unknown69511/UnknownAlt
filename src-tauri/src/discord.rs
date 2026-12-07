@@ -8,7 +8,7 @@
 //! out as Discord says (`retry_after`). Messages name accounts by display name and username,
 //! and never carry a cookie, ticket, launch link or log line.
 
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -113,6 +113,7 @@ pub enum Event {
     Hang { name: String },
     /// `reason`: why, in words (`reason_words`).
     Disconnect { name: String, reason: Option<String> },
+    ConnectionCluster { clients: usize },
     /// A client first got into a game.
     Launch { name: String, place_id: Option<i64>, game: Option<String> },
     /// The account's sign-in is in trouble; `note` says how (a client's note, or the saved sign-in died).
@@ -133,6 +134,7 @@ pub enum Event {
     GaveUp { name: String, reason: String },
     BatchDone { total: usize, in_game: usize, done: usize, failed: usize },
     Status { in_game: usize, disconnected: usize, given_up: usize, ram_mb: f64, cpu_pct: Option<f64> },
+    Daily { day: i64, joined: usize, interrupted: usize, scheduled: usize },
     /// Windows locked while reminders were scheduled.
     AfkBlocked,
 }
@@ -143,7 +145,7 @@ impl Event {
             Self::Crash { .. } | Self::ClientClosed { .. } => v.crash,
             Self::Hang { .. } => v.hang,
             // Told with the disconnects it leads to.
-            Self::Disconnect { .. } | Self::AfkBlocked => v.disconnect,
+            Self::Disconnect { .. } | Self::ConnectionCluster { .. } | Self::AfkBlocked => v.disconnect,
             Self::Launch { .. } => v.launch,
             Self::SignIn { .. } => v.sign_in,
             Self::Throttled { .. } => v.throttle,
@@ -154,6 +156,7 @@ impl Event {
             Self::Breaker { .. } | Self::GaveUp { .. } => v.breaker,
             Self::BatchDone { .. } => v.batch_done,
             Self::Status { .. } => v.status_every_min > 0,
+            Self::Daily { .. } => v.daily_report,
         }
     }
 
@@ -161,7 +164,7 @@ impl Event {
     fn severity(&self) -> u8 {
         match self {
             Self::Crash { .. } | Self::Breaker { .. } | Self::GaveUp { .. } | Self::AfkBlocked => 2,
-            Self::Hang { .. } | Self::ClientClosed { .. } | Self::Disconnect { .. } | Self::SignIn { .. } | Self::PcMemory { .. } | Self::PcGpu { .. } => 1,
+            Self::Hang { .. } | Self::ClientClosed { .. } | Self::Disconnect { .. } | Self::ConnectionCluster { .. } | Self::SignIn { .. } | Self::PcMemory { .. } | Self::PcGpu { .. } => 1,
             Self::BatchDone { failed, .. } if *failed > 0 => 1,
             _ => 0,
         }
@@ -180,6 +183,7 @@ impl Event {
                 format!("🔌 {}", tr!("**{name}**: disconnected by Roblox ({reason}).", name = name, reason = r))
             }
             Self::Disconnect { name, reason: None } => format!("🔌 {}", tr!("**{name}**: disconnected by Roblox.", name = name)),
+            Self::ConnectionCluster { clients } => format!("🔌 {clients} managed Roblox clients lost their connection close together. Check Roblox Status for service incidents."),
             Self::Launch { name, game: Some(g), .. } => format!("🎮 {}", tr!("**{name}**: in {game}.", name = name, game = g)),
             Self::Launch { name, place_id: Some(p), .. } => {
                 format!("🎮 {}", tr!("**{name}**: in game (place {place}).", name = name, place = p))
@@ -230,6 +234,9 @@ impl Event {
                 }
                 s + "."
             }
+            Self::Daily { joined, interrupted, scheduled, .. } => format!(
+                "📊 UnknownALT daily report (previous UTC day) · {joined} joins · {interrupted} disconnections or failures · {scheduled} scheduled restarts."
+            ),
             Self::Status { in_game, disconnected, given_up, ram_mb, cpu_pct } => {
                 if *in_game + *disconnected + *given_up == 0 {
                     return format!("📊 {}", tr!("0 clients running."));
@@ -405,8 +412,30 @@ impl Outbox {
     }
 }
 
+#[derive(Default)]
+struct ConnectionBatch {
+    reports: BTreeMap<i64, Event>,
+    until: Option<Instant>,
+}
+
+impl ConnectionBatch {
+    fn note(&mut self, account: i64, event: Event, now: Instant) {
+        self.until.get_or_insert(now + Duration::from_secs(4));
+        if self.reports.len() < MAX_QUEUED { self.reports.entry(account).or_insert(event); }
+    }
+
+    fn flush(&mut self, now: Instant) -> Vec<Event> {
+        if self.until.is_none_or(|until| now < until) { return Vec::new(); }
+        self.until = None;
+        let reports = std::mem::take(&mut self.reports);
+        if reports.len() >= 3 { vec![Event::ConnectionCluster { clients: reports.len() }] }
+        else { reports.into_values().collect() }
+    }
+}
+
 pub struct Discord {
     outbox: Mutex<Outbox>,
+    connections: Mutex<ConnectionBatch>,
     http: std::result::Result<reqwest::Client, String>,
     /// When the last status summary was queued.
     last_status: Mutex<Option<Instant>>,
@@ -429,6 +458,7 @@ impl Discord {
             .inspect_err(|e| log::error!("discord: http client unavailable: {e}"));
         Discord {
             outbox: Mutex::default(),
+            connections: Mutex::default(),
             http,
             last_status: Mutex::new(None),
             configured_cache: Mutex::new(None),
@@ -540,6 +570,7 @@ pub async fn test(s: &App) -> Result<()> {
 /// One POST; Some(wait) when Discord rate-limited it. Errors never carry the URL.
 async fn post(s: &App, hook: &Webhook, body: &Value) -> Result<Option<Duration>> {
     let http = s.discord.http.as_ref().map_err(|e| AppError::Internal(e.clone()))?;
+    if let Ok(url) = reqwest::Url::parse(hook.url.expose()) { crate::http::note(&url); }
     let r = http.post(hook.url.expose()).json(body).send().await.map_err(|e| {
         let post_connect_timeout = e.is_timeout() && !e.is_connect();
         let msg = e.without_url().to_string();
@@ -613,6 +644,8 @@ fn named(app: &AppHandle, account_id: i64) -> Option<String> {
 
 /// The tracker's poll saw these changes. Muted accounts (`discord_muted`) are left out.
 pub fn transitions(app: &AppHandle, moved: &[Transition]) {
+    let state = app.state::<App>();
+    if !configured(&state) { return; }
     for t in moved {
         let kind = change_of(t);
         // Told when it starts, not for as long as it lasts.
@@ -625,6 +658,11 @@ pub fn transitions(app: &AppHandle, moved: &[Transition]) {
         let game = || place_id.and_then(|p| crate::commands::cached_game_name(&app.state::<App>(), p)).map(|g| escape(&g));
         if sign_in && let Some(note) = &t.after.note {
             notify(app, Event::SignIn { name: name.clone(), note: note.clone() });
+        }
+        if kind == Some(CrashKind::Disconnect) && t.reason.as_deref().is_some_and(crate::instances::reasons::connection_lost) {
+            let event = Event::Disconnect { name, reason: t.reason.as_deref().map(reason_words) };
+            state.discord.connections.lock().unwrap_or_else(|error| error.into_inner()).note(t.after.account_id, event, Instant::now());
+            continue;
         }
         notify(
             app,
@@ -728,6 +766,7 @@ impl Sustained {
 pub fn spawn(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
         let (mut memory, mut gpu, mut looked) = (Sustained::default(), Sustained::default(), Instant::now());
+        let mut daily_attempt = None;
         loop {
             tokio::time::sleep(Duration::from_millis(500)).await;
             let s = app.state::<App>();
@@ -735,11 +774,14 @@ pub fn spawn(app: AppHandle) {
                 looked = Instant::now();
                 if configured(&s) {
                     queue_status(&app).await;
+                    queue_daily(&app, &mut daily_attempt);
                     queue_pc(&app, &mut memory, &mut gpu).await;
                 } else {
                     (memory, gpu) = Default::default();
                 }
             }
+            let grouped = s.discord.connections.lock().unwrap_or_else(|error| error.into_inner()).flush(Instant::now());
+            for report in grouped { notify(&app, report); }
             let events = s.discord.outbox().take(Instant::now());
             if !events.is_empty() {
                 deliver(&s, events).await;
@@ -760,7 +802,16 @@ async fn deliver(s: &App, events: Vec<Event>) {
     let (ping_to, ping_level) = ping_settings(s);
     let now = Instant::now();
     match post(s, &hook, &message(&events, &ping_to, ping_level)).await {
-        Ok(None) => s.discord.outbox().sent(now),
+        Ok(None) => {
+            for event in &events {
+                if let Event::Daily { day, .. } = event {
+                    if let Err(error) = s.db.set_setting_value(DAILY_REPORTED_KEY, Some(&day.to_string())) {
+                        log::warn!("could not save the daily report receipt: {error}");
+                    }
+                }
+            }
+            s.discord.outbox().sent(now);
+        }
         Ok(Some(wait)) => {
             log::info!("discord: rate limited, waiting {} s", wait.as_secs());
             s.discord.outbox().retry(events, now, wait);
@@ -777,6 +828,39 @@ async fn deliver(s: &App, events: Vec<Event>) {
             log::warn!("discord: message not sent: {e}");
             s.discord.outbox().sent(now);
         }
+    }
+}
+
+const DAY_MS: i64 = 86_400_000;
+const DAILY_REPORTED_KEY: &str = "discord_daily_reported_day";
+
+/// Reuse local activity only. The report does not contain names, accounts or game links.
+fn queue_daily(app: &AppHandle, attempt: &mut Option<(i64, Instant)>) {
+    let state = app.state::<App>();
+    if state.vault.is_locked() || !state.db.settings().is_ok_and(|value| value.discord.daily_report) {
+        return;
+    }
+    let day = crate::commands::now_ms().div_euclid(DAY_MS) - 1;
+    let now = Instant::now();
+    if attempt.is_some_and(|(previous, sent)| previous == day && now.duration_since(sent) < Duration::from_secs(3600)) {
+        return;
+    }
+    *attempt = Some((day, now));
+    let Ok(delivered) = state.db.setting_value(DAILY_REPORTED_KEY) else { return };
+    if delivered.as_deref().and_then(|value| value.parse::<i64>().ok()).is_some_and(|previous| previous >= day) { return; }
+    let start = day * DAY_MS;
+    let Ok(activity) = state.db.activity_since(start) else { return };
+    let (mut joined, mut interrupted, mut scheduled) = (0, 0, 0);
+    for event in activity.into_iter().filter(|event| event.at < start + DAY_MS) {
+        match event.kind.as_str() {
+            "joined" => joined += 1,
+            "disconnected" | "crashed" | "hung" | "memoryRestart" => interrupted += 1,
+            "timedRestart" => scheduled += 1,
+            _ => {}
+        }
+    }
+    if joined + interrupted + scheduled > 0 {
+        notify(app, Event::Daily { day, joined, interrupted, scheduled });
     }
 }
 

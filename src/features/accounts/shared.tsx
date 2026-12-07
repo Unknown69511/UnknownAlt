@@ -5,7 +5,7 @@ import { qk, setAccounts, useHeadshot } from "../../data";
 import { fmtDate, t, tx, type Key } from "../../i18n";
 import { ConfirmDialog } from "../../ui/Dialog";
 import { TONE_COLOR, type Shape, type Tone } from "../../ui/Status";
-import { toast } from "../../ui/Toast";
+import { removeWithUndo } from "../../ui/undoRemoval";
 
 /** The "MAIN" tag beside the user's own account: identity, not status, so no hue. */
 export function MainBadge() {
@@ -19,7 +19,8 @@ export function MainBadge() {
 /** Colours offered for accounts and groups (from the design canvas). */
 export const SWATCHES = ["#C6F432", "#7AB0FF", "#5FE0C8", "#FFA05C", "#B49CFF", "#FF8FC7", "#ECEEF1", "#5E6672"];
 
-export const accountName = (a: AccountSummary) => a.alias || a.displayName || a.username;
+export const streamerMode = () => document.documentElement.hasAttribute("data-streamer");
+export const accountName = (a: AccountSummary) => a.alias || (streamerMode() ? t("dashboard.account", { id: a.id }) : a.displayName || a.username);
 
 /** Removing accounts: a confirm, then a second, explicit one when the MAIN is among them. Render
  * `dialogs`. `onRemoved` runs with the ids once they are gone, before the dialogs close. */
@@ -29,15 +30,20 @@ export function useRemoveAccounts(accounts: AccountSummary[], onRemoved?: (ids: 
   const [step, setStep] = useState<"ask" | "main" | null>(null);
   const remove = useMutation({
     mutationFn: (ids: number[]) => api.accountsRemove(ids),
+    meta: { quiet: true },
     onSuccess: (_, ids) => {
       onRemoved?.(ids);
       setAccounts(qc, (list) => list.filter((a) => !ids.includes(a.id)));
       // Ids can be reused by the next account added: drop what belonged to these.
       for (const id of ids) qc.removeQueries({ queryKey: qk.info(id) });
-      setStep(null);
-      toast(t("accounts.toast.removed", { count: ids.length }));
+
     },
   });
+  const commitRemoval = () => {
+    const selected = [...ids];
+    setStep(null);
+    removeWithUndo("accounts", selected, t("accounts.toast.removed", { count: selected.length }), () => remove.mutateAsync(selected));
+  };
   const main = accounts.find((a) => a.main && ids.includes(a.id));
   const one = ids.length === 1 ? accounts.find((a) => a.id === ids[0]) : undefined;
   const dialogs = (
@@ -46,7 +52,7 @@ export function useRemoveAccounts(accounts: AccountSummary[], onRemoved?: (ids: 
         open={step === "ask"}
         onClose={() => setStep(null)}
         // The MAIN goes only after a second, explicit confirm.
-        onConfirm={() => (main ? setStep("main") : remove.mutate(ids))}
+        onConfirm={() => (main ? setStep("main") : commitRemoval())}
         busy={remove.isPending}
         title={t("accounts.removeTitle", { count: ids.length })}
         text={
@@ -62,7 +68,7 @@ export function useRemoveAccounts(accounts: AccountSummary[], onRemoved?: (ids: 
       <ConfirmDialog
         open={step === "main"}
         onClose={() => setStep(null)}
-        onConfirm={() => remove.mutate(ids)}
+        onConfirm={commitRemoval}
         busy={remove.isPending}
         title={t("accounts.removeMainTitle")}
         text={t("accounts.removeMainConfirm", { name: `@${main?.username ?? ""}` })}
@@ -102,6 +108,7 @@ export function Avatar({ account, size, url }: { account: AccountSummary; size: 
   return (
     <span
       aria-hidden="true"
+      data-private-account
       className="relative flex-none grid place-content-center font-bold overflow-hidden rounded-full"
       // The colour backs the initials only: a headshot has a transparent background of its own.
       style={{ width: size, height: size, background: done ? "transparent" : bg, color: inkOn(bg), fontSize: Math.round(size * 0.36) }}

@@ -1,3 +1,20 @@
+# UnknownALT 1.2.24
+
+- Ctrl+K now groups pages, actions, accounts, settings, clients, favourites and recent games. Results use the matching app icons, Roblox game artwork or account avatars. Search stays local.
+- The Windows updater fetches public assets from UnknownALT's official GitHub release URLs, retries failed background checks with backoff, and gives you a visible Retry update action. Installation still verifies the signed manifest and SHA-256 before replacing files.
+- Reconnect can try the last confirmed public server after a connection loss. Optional stuck-launch recovery and coordinated Roblox client updates protect the Main Account, held clients and unrelated sessions.
+- Client cards show scheduled close and restart countdowns. Related disconnect alerts are grouped, and Discord can send an opt-in daily report of aggregate activity.
+- Undo offers a short grace period when removing accounts, groups and favourites. Favourites can carry an alt launch profile and apply it to other alt launches in the same game.
+- Windows taskbar shortcuts open Home, Play, Main Account and Settings. Settings can check Windows power and memory and temporarily turn live previews off.
+- Security Checkup can read Roblox moderation status for the saved account. Unknown or unavailable responses are shown as unconfirmed.
+- Sign in to saved accounts in sequence while keeping aliases, groups and Main Account assignments. Open Roblox's official session controls from the account menu.
+- Vault Activity, failed-password delays, Security Checkup and Streamer Mode add local controls for account privacy and security.
+- Select and manage multiple alts, rename client windows, switch between clients with shortcuts and see launch progress in the taskbar. Bulk actions protect the Main Account.
+- Set a time to close alts, optionally keep the PC awake and use Load Shield or high-memory protection. Monitor shows UnknownALT and Roblox resource use separately.
+- Activity History keeps 14 days of local events with filters and CSV export. While You Were Away summarizes unattended client activity.
+- Schedule and verify encrypted backups. Export portable settings and public game favourites without credentials, and review the app's external connections in About.
+- Seasonal Touches offers Auto, On and Off. Auto runs November 30 through January 6. Frost is optional, and Brown remains the default for new installations. The splash and idle management polling are faster.
+
 # UnknownALT 1.2.23
 
 - Replace the old setup and tour with a four-step walkthrough for adding accounts, choosing a Main Account, reviewing performance profiles, and opening Roblox launch controls.

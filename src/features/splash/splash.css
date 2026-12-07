@@ -1,6 +1,5 @@
 /* The start-up splash (Splash.tsx), from the approved design canvas: one 3.8 s timeline, every
-   layer keyed to the same percentages. It settles at 79% and holds; the window grows 2 s later
-   (`splash_done`), then the splash fades. */
+   layers share a timeline. The mark fades before the window grows. */
 .splash {
   position: fixed;
   inset: 0;
@@ -21,8 +20,14 @@
   pointer-events: none;
 }
 .splash * {
-  animation-duration: 3.8s;
+  animation-duration: 2.4s;
   animation-fill-mode: both;
+}
+.splash .mark, .splash .scan {
+  transition: opacity 140ms var(--ease-out);
+}
+.splash.leaving :is(.mark, .scan, .season-snow) {
+  opacity: 0;
 }
 .splash .logo { position: relative; width: 120px; height: 120px; }
 .splash .logo img { position: absolute; inset: 0; display: block; width: 120px; height: 120px; object-fit: contain; }

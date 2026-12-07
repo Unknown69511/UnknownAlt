@@ -222,7 +222,7 @@ fn begin_recovery(stage:&Path,nonce:&str,install:&Path)->Result<()> {
     let child=Command::new(system32()?.join(r"WindowsPowerShell\v1.0\powershell.exe"))
         .args(["-NoProfile","-NonInteractive","-ExecutionPolicy","Bypass","-File"]).arg(script_file)
         .arg("-RequestFile").arg(request_file).arg("-Recover")
-        .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).creation_flags(NO_WINDOW).spawn().map_err(|_|recovery_required())?;
+        .env_remove("PSModulePath").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).creation_flags(NO_WINDOW).spawn().map_err(|_|recovery_required())?;
     HANDOFF_PINS.lock().unwrap_or_else(|e|e.into_inner()).extend([pinned_script,pinned_request]);
     drop(child);
     // This manual startup has not opened the DB. Recovery must be the only writer.
@@ -275,7 +275,7 @@ pub fn command_allowed(command: &str) -> bool {
         "self_update_status" | "update_auth_status" | "network_status" | "background_get" | "accounts_list" | "groups_list" |
         "instances_list" | "favourites_list" | "bulk_current" | "roblox_client" | "multi_instance_status" |
         "crashes_list" | "instances_metrics" | "system_usage" | "bandwidth_status" | "discord_get" |
-        "data_dir_info" | "shutdown_status" | "playtime_list" | "server_history" | "debug_tail")
+        "data_dir_info" | "shutdown_status" | "playtime_list" | "server_history" | "take_pending_link" | "take_shortcut_page" | "debug_tail")
 }
 
 fn bounded_json<T: for<'a> Deserialize<'a>>(path: &Path) -> Result<T> {
@@ -373,7 +373,7 @@ pub fn handoff(app:&AppHandle,release:&Release,installer:&Path,stage:&Path)->Res
     for file in [&request.manifest_file,&request.signature_file] {pins.push(OpenOptions::new().read(true).share_mode(SHARE_READ).open(file)?);}
     let mut child=Command::new(system32()?.join(r"WindowsPowerShell\v1.0\powershell.exe"))
         .args(["-NoProfile","-NonInteractive","-ExecutionPolicy","Bypass","-File"]).arg(script_file).arg("-RequestFile").arg(request_file)
-        .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).creation_flags(NO_WINDOW).spawn()?;
+        .env_remove("PSModulePath").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).creation_flags(NO_WINDOW).spawn()?;
     if let Err(e)=wait_ready(&mut child,&request.ready_file,&request.health_nonce) {let _=child.kill();let _=child.wait();return Err(e);}
     HANDOFF_PINS.lock().unwrap_or_else(|e|e.into_inner()).extend(pins);
     Ok(())

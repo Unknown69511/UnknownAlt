@@ -95,6 +95,37 @@ const ACCOUNT_SELECT: &str = "SELECT a.id, a.user_id, a.username, a.display_name
 const GROUP_SELECT: &str = "SELECT id, name, color, sort_order, defaults FROM groups";
 
 impl Db {
+    pub fn record_activity(&self, kind: crate::activity::Kind, account: Option<i64>, place: Option<i64>, at: i64) -> Result<()> {
+        self.conn().execute("INSERT INTO app_activity(at,kind,account_id,place_id) VALUES (?1,?2,?3,?4)",
+            params![at, kind.as_str(), account, place])?;
+        Ok(())
+    }
+
+    pub fn activity_since(&self, since: i64) -> Result<Vec<crate::activity::ActivityEntry>> {
+        let conn = self.conn();
+        let mut rows = conn.prepare("SELECT id,at,kind,account_id,place_id FROM app_activity WHERE at>=?1 ORDER BY at DESC,id DESC")?;
+        Ok(rows.query_map([since], |row| Ok(crate::activity::ActivityEntry {
+            id: row.get(0)?, at: row.get(1)?, kind: row.get(2)?, account_id: row.get(3)?, place_id: row.get(4)?,
+        }))?.collect::<rusqlite::Result<Vec<_>>>()?)
+    }
+
+    pub fn prune_activity(&self, now: i64) -> Result<()> {
+        self.conn().execute("DELETE FROM app_activity WHERE at<?1", [now - crate::activity::RETENTION_MS])?;
+        Ok(())
+    }
+
+    pub fn replace_cookie_if_current(&self, id: i64, prior: &[u8], new: &[u8]) -> Result<bool> {
+        Ok(self.conn().execute("UPDATE accounts SET cookie=?3 WHERE id=?1 AND cookie=?2", params![id, prior, new])? == 1)
+    }
+
+    /// Refresh only the selected row, preserving metadata and refusing a concurrently removed account.
+    pub fn refresh_login(&self, id: i64, expected_user: i64, username: &str, display_name: &str, cookie: &[u8]) -> Result<()> {
+        found(self.conn().execute(
+            "UPDATE accounts SET username=?3, display_name=?4, cookie=?5, status='valid', status_checked_at=?6, updated_at=?6 WHERE id=?1 AND user_id=?2",
+            params![id, expected_user, username, display_name, cookie, now_ms()],
+        )?)
+    }
+
     /// Read-only validation; never migrates or modifies a retained snapshot.
     pub fn verify_snapshot(path: &Path) -> Result<()> {
         let key = cipher::read_key(path)?;
@@ -1066,6 +1097,7 @@ fn migrations() -> Migrations<'static> {
         M::up(include_str!("migrations/017_history.sql")),
         M::up(include_str!("migrations/018_group_defaults.sql")),
         M::up(include_str!("migrations/019_account_profile.sql")),
+        M::up(include_str!("migrations/020_activity.sql")),
     ])
 }
 
@@ -1997,7 +2029,7 @@ mod tests {
         assert_eq!((list[0].account_ids.clone(), list[0].in_tray, list[0].target.clone()), (vec![1, 2], true, b"t1".to_vec()));
         db.save_favourite(Some(a), "Sky 2", b"t3", &[3], false).unwrap();
         // How it launches is kept beside it, and an edit of the rest leaves that alone.
-        let options = crate::model::FavouriteOptions { same_server: Some(crate::model::SameServer::RandomPublic), fps_cap: Some(30), group_ids: vec![4], hotkey: "Ctrl+Alt+1".into() };
+        let options = crate::model::FavouriteOptions { same_server: Some(crate::model::SameServer::RandomPublic), fps_cap: Some(30), group_ids: vec![4], hotkey: "Ctrl+Alt+1".into(), ..Default::default() };
         db.set_favourite_options(a, &options).unwrap();
         db.save_favourite(Some(a), "Sky 2", b"t3", &[3], false).unwrap();
         let rows = db.favourites().unwrap();

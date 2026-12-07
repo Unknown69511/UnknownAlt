@@ -45,8 +45,56 @@ async fn sign_ins(app: &AppHandle) -> bool {
         }
     };
     if ids.is_empty() {
+        maintain_sessions(app, &s).await;
         return true;
     }
     log::debug!("sign-in watch: checking {} accounts", ids.len());
-    commands::validate_accounts(app, &s, Some(ids)).await.inspect_err(|e| log::info!("sign-in watch: not checked: {e}")).is_ok()
+    let checked = commands::validate_accounts(app, &s, Some(ids)).await.inspect_err(|e| log::info!("sign-in watch: not checked: {e}")).is_ok();
+    if checked { maintain_sessions(app, &s).await; }
+    checked
+}
+
+async fn maintain_sessions(app: &AppHandle, state: &App) {
+    const EVERY_MS: i64 = 3 * 86_400_000;
+    if !state.db.settings().is_ok_and(|v| v.session_maintenance && v.sign_in_watch)
+        || crate::data_dir_overridden() { return; }
+    let Ok(accounts) = state.db.accounts() else { return; };
+    for account in accounts.into_iter().filter(|a| a.status == AccountStatus::Valid) {
+        if state.vault.is_locked() || state.bulk.any_busy() || crate::main_play::quiet(state)
+            || crate::webview::browsing(app) || crate::webview::signing_in(app)
+            || !state.db.settings().is_ok_and(|v| v.session_maintenance && v.sign_in_watch)
+        { break; }
+        let id = account.id;
+        let key = format!("session_maintenance_v1:{id}");
+        let now = commands::now_ms();
+        let Ok(previous) = state.db.setting_value(&key) else { continue; };
+        let Some(previous) = previous.and_then(|text| text.parse::<i64>().ok()) else {
+            // Start the three-day clock when the user enables maintenance, without rotating on enable.
+            let _ = state.db.set_setting_value(&key, Some(&now.to_string()));
+            continue;
+        };
+        if now.saturating_sub(previous) < EVERY_MS { continue; }
+        let Some(_claim) = state.tracker.claim(id) else { continue; };
+        let Ok((user_id, encrypted)) = state.db.account_cookie(id) else { continue; };
+        let aad = crate::vault::cookie_aad(user_id);
+        let Ok(cookie) = state.vault.decrypt_secret(&aad, &encrypted) else { break; };
+        // Record the attempt, including refusals, so a failed maintenance does not retry indefinitely.
+        if state.db.set_setting_value(&key, Some(&now.to_string())).is_err() { break; }
+        match state.api.refresh_saved_session(&cookie).await {
+            Ok(fresh) => match state.vault.encrypt(&aad, fresh.expose().as_bytes()) {
+                Ok(blob) => {
+                    if !state.db.replace_cookie_if_current(id, &encrypted, &blob).unwrap_or(false) {
+                        log::warn!("Session maintenance could not save the replacement for account {id}");
+                    }
+                }
+                Err(crate::error::AppError::Locked) => state.store_rotated(id, fresh),
+                Err(e) => log::warn!("Session maintenance could not encrypt the replacement for account {id}: {e}"),
+            },
+            Err(error) => {
+                let _ = commands::record_cookie_error(app, state, id, &error);
+                if matches!(error, crate::error::AppError::RateLimited(_) | crate::error::AppError::Network(_)) { break; }
+            }
+        }
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
 }

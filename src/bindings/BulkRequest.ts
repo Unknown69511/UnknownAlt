@@ -15,4 +15,4 @@ delayMs: number, sameServer: SameServer,
  * FPS cap for each of these launches, instead of each account's and the default; None:
  * those.
  */
-fpsCap: number | null, };
+fpsCap: number | null, favouriteId?: number, };

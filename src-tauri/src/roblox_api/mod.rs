@@ -115,6 +115,12 @@ impl Client {
         self.get(endpoints::USER, &endpoints::fill(endpoints::USER, user_id), account_id, cookie).await
     }
 
+    pub async fn moderation_status(&self, account: i64, cookie: &Secret, user: i64) -> Result<Option<&'static str>> {
+        let url = endpoints::MODERATION_STATUS;
+        let response: Value = self.get(url, url, account, Some(cookie)).await?;
+        Ok(moderation_kind(&response, user, crate::commands::now_ms()))
+    }
+
     /// Avatar headshot URLs, 150x150 PNG, no cookie. ≤100 ids per call (chunks larger
     /// lists); re-requests only the `Pending` ids up to 5 times (0.5 s, 1 s, … steps).
     /// Ids that end Blocked / Error / still Pending, or with an empty `imageUrl`, are absent.
@@ -229,6 +235,14 @@ impl Client {
 
     /// `GET auth.roblox.com/v1/client-assertion/` → the whole JSON answer (`{clientAssertion}`),
     /// sent as the body of the ticket request if available.
+    /// Roblox's documented auth endpoint rotates the currently authenticated session only.
+    pub async fn refresh_saved_session(&self, cookie: &Secret) -> Result<Secret> {
+        let url = "https://auth.roblox.com/v2/session/refresh";
+        let body = serde_json::json!({});
+        let (_, _, rotated) = self.request(Method::POST, url, url, Some(&body), 0, Some(cookie)).await?;
+        rotated.ok_or_else(|| AppError::Roblox("Roblox did not return a replacement session.".into()))
+    }
+
     pub async fn client_assertion(&self, account_id: i64, cookie: &Secret) -> Result<Value> {
         let url = endpoints::CLIENT_ASSERTION;
         self.get(url, url, account_id, Some(cookie)).await
@@ -884,6 +898,7 @@ impl Client {
                 req = req.json(body);
             }
 
+            crate::http::note(&url);
             let mut resp = req.send().await.map_err(network)?;
             let (status, headers) = (resp.status(), resp.headers().clone());
             let limits = RateLimit::parse(&headers);
@@ -1253,6 +1268,26 @@ pub fn is_private_inventory(e: &AppError) -> bool {
 }
 
 /// An https URL on *.rbxcdn.com.
+/// Only report moderation when Roblox names this exact user and a known action.
+fn moderation_kind(value: &Value, user: i64, now: i64) -> Option<&'static str> {
+    if value.get("punishedUserId")?.as_i64() != Some(user) {
+        return None;
+    }
+    let kind = ["punishmentTypeDescription", "punishmentType"].iter()
+        .find_map(|key| value.get(*key).and_then(Value::as_str).map(str::trim).filter(|text| !text.is_empty()))?
+        .to_ascii_lowercase();
+    if kind.starts_with("warn") || kind.starts_with("reminder") {
+        return Some("warning");
+    }
+    if !(kind.starts_with("ban") || kind.starts_with("suspend") || matches!(kind.as_str(), "delete" | "deleted" | "terminate" | "terminated")) {
+        return None;
+    }
+    let ended = value.get("endDate").and_then(Value::as_str)
+        .and_then(|date| chrono::DateTime::parse_from_rfc3339(date).ok())
+        .is_some_and(|end| end.timestamp_millis() <= now);
+    Some(if ended { "warning" } else { "ban" })
+}
+
 fn is_rbxcdn(url: &str) -> bool {
     Url::parse(url).is_ok_and(|u| u.scheme() == "https" && u.host_str().is_some_and(|h| h.ends_with(".rbxcdn.com")))
 }

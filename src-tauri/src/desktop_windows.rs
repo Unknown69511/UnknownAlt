@@ -1,6 +1,7 @@
 mod browse;
 mod farm;
 mod store_package;
+mod activity;
 mod automatic_backup;
 mod notifications;
 mod commands;
@@ -29,6 +30,7 @@ mod update_progress;
 mod splash;
 mod storage;
 mod tray;
+mod taskbar_shortcuts;
 mod troubleshooter;
 mod vault;
 mod watch;
@@ -241,7 +243,7 @@ fn remove_old_db(data_dir: &Path, old: &Path) -> bool {
 }
 
 /// `hidden`: built in the tray (UnknownAlt started by a Play click on roblox.com).
-fn main_window(app: &AppHandle, data_dir: &Path, skip_splash: bool, hidden: bool) -> std::result::Result<(), String> {
+fn main_window(app: &AppHandle, data_dir: &Path, settings: &crate::model::Settings, hidden: bool) -> std::result::Result<(), String> {
     let failed = |e: tauri::Error| -> ! {
         log::error!("main window failed: {e}");
         // Keep the raw Tauri error in unknownalt.log and offer a direct WebView2 download prompt.
@@ -261,7 +263,13 @@ fn main_window(app: &AppHandle, data_dir: &Path, skip_splash: bool, hidden: bool
         // The UI's own WebView2 profile; never used for roblox.com.
         .data_directory(data_dir.join("webview"))
         .on_navigation(in_app);
-    // The splash decides before any setting could reach the UI.
+    let skip_splash = settings.skip_splash;
+    let seasonal = match settings.seasonal_touches {
+        crate::model::SeasonalTouches::Auto => "auto",
+        crate::model::SeasonalTouches::On => "on",
+        crate::model::SeasonalTouches::Off => "off",
+    };
+    builder = builder.initialization_script(format!("window.__UNKNOWNALT_SEASONAL = '{seasonal}';"));
     if skip_splash || hidden {
         builder = builder.initialization_script("window.__UNKNOWNALT_SKIP_SPLASH = true;");
     }
@@ -551,6 +559,8 @@ fn init(app: &TauriApp, data_dir: &Path, moved_from: Option<&Path>) -> std::resu
     // starts its client now, ahead of the rest.
     // Restarted by the watchdog: back in the tray, except in master-password mode where the vault
     // comes back locked (hiding it would leave auto-rejoin and Discord alerts silently stalled).
+    taskbar_shortcuts::open(app.handle(), std::env::args().skip(1));
+    if !isolated_fixture && !store_package::active() { taskbar_shortcuts::register(); }
     let watchdog_restart = std::env::args().any(|a| a == watchdog::TRAY_ARG);
     let locked_restart = watchdog_restart && app.state::<App>().vault.is_locked();
     let quiet = !locked_restart && (!commands::open_link(app.handle(), std::env::args().skip(1)) || watchdog_restart);
@@ -589,15 +599,15 @@ fn init(app: &TauriApp, data_dir: &Path, moved_from: Option<&Path>) -> std::resu
     app.manage(splash::Pending::default());
     if quiet {
         // In the tray, once that client is up: WebView2 starting alongside nearly doubled its start-up.
-        let (handle, dir, skip) = (app.handle().clone(), data_dir.to_owned(), settings.skip_splash);
+        let (handle, dir, startup) = (app.handle().clone(), data_dir.to_owned(), settings.clone());
         tauri::async_runtime::spawn(async move {
             launcher::links::started().await;
-            if let Err(message) = main_window(&handle, &dir, skip, true) {
+            if let Err(message) = main_window(&handle, &dir, &startup, true) {
                 fatal(&message);
             }
         });
     } else {
-        main_window(app.handle(), data_dir, settings.skip_splash, false)?;
+        main_window(app.handle(), data_dir, &settings, false)?;
     }
     let handle = app.handle().clone();
     tauri::async_runtime::spawn(async move {
@@ -838,6 +848,7 @@ fn main() {
         // Must be first: a second launch shows the running window instead.
         .plugin(tauri_plugin_single_instance::init(|app, args, _| {
             if update_progress::focus_active() { return; }
+            taskbar_shortcuts::open(app, args.iter().skip(1).cloned());
             // A Play click on roblox.com starts its client without bringing UnknownAlt up.
             if commands::open_link(app, args) {
                 tray::show_main(app);
@@ -893,6 +904,7 @@ fn main() {
             troubleshooter::troubleshoot_diagnose,
             troubleshooter::troubleshoot_fix,
             automatic_backup::automatic_backups_list,
+            automatic_backup::automatic_backups_verify,
             automatic_backup::automatic_backup_now,
             automatic_backup::automatic_backups_open,
             management::management_status,
@@ -920,6 +932,13 @@ fn main() {
             commands::accounts_import_cookies,
             commands::accounts_import_ram,
             commands::account_add_login,
+            commands::account_reauthenticate,
+            activity::activity_list,
+            commands::activity_export,
+            commands::export_preferences,
+            self_update::verify_this_copy,
+            http::external_hosts,
+            instances::metrics::app_usage,
             commands::account_update,
             commands::accounts_reorder,
             commands::accounts_remove,
@@ -932,6 +951,7 @@ fn main() {
             commands::cookie_export_delete,
             commands::cookie_export_reveal,
             commands::account_info,
+            commands::account_moderation_check,
             commands::accounts_headshots,
             commands::accounts_presence,
             browse::browse_open,
@@ -943,6 +963,7 @@ fn main() {
             commands::games_popular,
             commands::target_parse,
             commands::take_pending_link,
+            taskbar_shortcuts::take_shortcut_page,
             commands::market_items,
             commands::asset_thumbnails,
             commands::mods_list,
@@ -960,6 +981,7 @@ fn main() {
             commands::favourites_reorder,
             commands::join_candidates,
             commands::instances_list,
+            commands::client_action_deadlines,
             commands::instance_close,
             commands::instance_move,
             commands::account_login_cancel,
@@ -972,12 +994,14 @@ fn main() {
             commands::instance_take_control,
             commands::instances_metrics,
             commands::system_usage,
+            commands::windows_performance_check,
             commands::instance_stop_relaunch,
             commands::instances_retry_relaunch,
             commands::client_previews_enabled,
             commands::instance_thumbnail,
             commands::instance_thumbs,
             commands::instance_show,
+            commands::instance_bulk_action,
             commands::instances_show_all,
             commands::instance_micro,
             commands::instances_tile,
@@ -1013,6 +1037,7 @@ fn main() {
             commands::target_place,
             commands::roblox_client,
             commands::roblox_install,
+            launcher::update::roblox_update_and_reopen_alts,
             commands::roblox_launchers,
             commands::roblox_launcher_set,
             commands::online_ping,

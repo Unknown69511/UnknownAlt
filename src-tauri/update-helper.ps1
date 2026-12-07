@@ -116,10 +116,19 @@ function Assert-UpdateManifest([byte[]]$ManifestBytes, [string]$SignatureText, $
     return $manifest
 }
 
+# Use the Windows cryptography library directly. A PowerShell 7 module path can
+# suppress Get-FileHash when the updater is hosted by Windows PowerShell 5.1.
+function Get-UpdateSha256([string]$Path) {
+    $stream = [IO.File]::Open($Path, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { return [BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-', '').ToLowerInvariant() }
+    finally { $sha.Dispose(); $stream.Dispose() }
+}
+
 function Assert-UpdateInstaller([string]$Path, $Manifest) {
     $full = Get-UpdatePath $Path; $info = Get-Item -LiteralPath $full -Force
     if ($info.PSIsContainer -or $info.Length -ne $Manifest.installer.size -or $info.Name -cne $Manifest.installer.fileName) { throw 'The installer filename or size did not match its signed manifest.' }
-    if ((Get-FileHash -LiteralPath $full -Algorithm SHA256).Hash.ToLowerInvariant() -cne $Manifest.installer.sha256) { throw 'The installer hash did not match its signed manifest.' }
+    if ((Get-UpdateSha256 $full) -cne $Manifest.installer.sha256) { throw 'The installer hash did not match its signed manifest.' }
 }
 
 function Get-UpdateContext {
@@ -158,7 +167,22 @@ function Assert-UpdateRequest($Request, $Context, [switch]$Recovery) {
 function Get-UpdateProcessIdentity([int]$ProcessId) {
     $targetProcess = Get-Process -Id $ProcessId -ErrorAction SilentlyContinue
     if ($null -eq $targetProcess) { return $null }
-    try { return [pscustomobject]@{ processId = $targetProcess.Id; start = $targetProcess.StartTime.ToFileTimeUtc().ToString(); path = (Get-UpdatePath $targetProcess.Path) } } catch { throw 'An update process identity could not be verified.' }
+    try {
+        if ($targetProcess.HasExited) { return $null }
+        $start = $targetProcess.StartTime.ToFileTimeUtc().ToString()
+        $path = Get-UpdatePath $targetProcess.Path
+        if ($targetProcess.HasExited) { return $null }
+        return [pscustomobject]@{ processId = $targetProcess.Id; start = $start; path = $path }
+    } catch {
+        # A process may exit after enumeration but before StartTime or its image path is readable.
+        # A live process that cannot be identified is still a preflight error.
+        $exited = $false
+        try { $exited = $targetProcess.HasExited } catch {}
+        if ($exited -or -not (Get-Process -Id $ProcessId -ErrorAction SilentlyContinue)) { return $null }
+        throw 'An update process identity could not be verified.'
+    } finally {
+        $targetProcess.Dispose()
+    }
 }
 
 function Test-UpdateProcessAlive($Identity) {
@@ -354,7 +378,7 @@ function Restore-UpdateManaged([string]$InstallDir, [string]$BackupDir, $Record,
         if ($item.name -cnotmatch '^(UnknownAlt\.exe|UnknownAlt\.ico|LICENSE\.txt|REBRANDING\.md|unins[0-9]{3}\.(exe|dat))$') { throw 'An unowned file appeared in the recovery record.' }
         if ($item.existed) {
             $source = Assert-UpdateChild (Join-Path $backup $item.name) $backup
-            if ((Get-Item -LiteralPath $source).Length -ne $item.size -or (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash.ToLowerInvariant() -cne $item.sha256) { throw 'The old application backup failed verification.' }
+            if ((Get-Item -LiteralPath $source).Length -ne $item.size -or (Get-UpdateSha256 $source) -cne $item.sha256) { throw 'The old application backup failed verification.' }
         }
     }
     foreach ($name in @(Get-UpdateManagedNames $InstallDir)) {

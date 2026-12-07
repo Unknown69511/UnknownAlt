@@ -10,6 +10,7 @@
 @import "./styles/surfaces.css";
 @import "./styles/overlays.css";
 @import "./styles/titlebar.css";
+@import "./styles/privacy.css";
 @import "./styles/island.css";
 @import "./styles/bg-image.css";
 @import "./styles/a11y.css";

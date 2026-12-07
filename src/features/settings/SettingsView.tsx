@@ -18,23 +18,27 @@ import { EntryRow, Renderers, SearchHits, useCtx, type RowRenderers } from "./ki
 import { SettingSection } from "./kit/SettingSection";
 import { dyn, entry, shown, type Entry } from "./registry";
 import { keyOf, placeNames, search, type HitGroup } from "./search";
-import { ReplayTourRow, SupportRow, VersionRow } from "./rows/about";
+import { VaultActivityRow } from "./rows/security";
+import { ConnectionsRow, ReplayTourRow, SupportRow, VerifyCopyRow, VersionRow } from "./rows/about";
 import { AccentRow, BackgroundRow, LookRow, LookShareRow, MotionRow, SoundRow, ThemeRow, ThemesRow } from "./rows/appearance";
-import { BackupRow, BrowserDataRow, CleanLogsRow, DataFolderRow } from "./rows/data";
-import { BreakerRow, ClientCard, LauncherRow, MultiRow, ShutdownRow } from "./rows/launching";
+import { BackupRow, BrowserDataRow, CleanLogsRow, DataFolderRow, ExportPreferencesRow } from "./rows/data";
+import { BreakerRow, ClientCard, CloseAltsAtRow, LauncherRow, MultiRow, ShutdownRow } from "./rows/launching";
 import { EncryptionRow, MasterPasswordRow, PublicNetworkRow, RecoveryCodeRow } from "./rows/security";
 import { ShortcutsTable } from "./rows/shortcuts";
+import { WindowsPerformanceRow } from "./rows/windowsPerformance";
 import { PrivateUpdatesRow } from "../update/PrivateUpdates";
 import { AutomaticBackupsRow, SmartQueueRow } from "../management/Management";
 
 /** Settings' rows that draw their own controls, by entry id. */
 const RENDERERS: RowRenderers = {
+  windowsPerformance: WindowsPerformanceRow,
   automaticBackups: AutomaticBackupsRow,
   smartQueue: SmartQueueRow,
   ...PERFORMANCE_RENDERERS,
   multi: MultiRow,
   breaker: BreakerRow,
   shutdown: ShutdownRow,
+  closeAltsAt: CloseAltsAtRow,
   defaultLauncher: LauncherRow,
   client: ClientCard,
   theme: ThemeRow,
@@ -54,9 +58,13 @@ const RENDERERS: RowRenderers = {
   cleanLogs: CleanLogsRow,
   browserData: BrowserDataRow,
   version: VersionRow,
+  verifyCopy: VerifyCopyRow,
+  externalHosts: ConnectionsRow,
+  exportPreferences: ExportPreferencesRow,
   support: SupportRow,
   privateUpdates: PrivateUpdatesRow,
   replayTour: ReplayTourRow,
+  vaultActivity: VaultActivityRow,
 };
 
 /** Whether an entry is drawn as a row of Settings. What a panel stands for (a preset card) has no

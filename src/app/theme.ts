@@ -58,11 +58,11 @@ export function applyLook(css: string | null) {
 
 /** Whether UnknownAlt's window has the focus, kept current. The window's, not the page's: the focus moving
  * into Browse's roblox.com pane (a webview of its own) leaves the window in front. */
-function useFocused() {
+export function useFocused() {
   const [focused, setFocused] = useState(() => document.hasFocus());
   useEffect(() => {
     const un = getCurrentWindow().onFocusChanged(({ payload }) => setFocused(payload));
-    return () => void un.then((f) => f());
+    return () => void un.then((f) => f()).catch(() => {});
   }, []);
   return focused;
 }
@@ -71,7 +71,7 @@ function useFocused() {
  * look sits on its base), the look (`data-look`), the accent (`data-accent`), the corners and the
  * background image, still while it shouldn't move. A theme change cross-fades the whole window in one
  * snapshot. Returns whether it is dark. */
-export function useTheme(s: Settings | undefined) {
+export function useTheme(s: Settings | undefined, focused: boolean) {
   const [dark, setDark] = useState(() => document.documentElement.dataset.theme !== "light");
   const theme = s?.theme;
   const accent = s?.accent ?? DEFAULT_ACCENT;
@@ -88,7 +88,6 @@ export function useTheme(s: Settings | undefined) {
   const moving = useBackgroundUrl(!!s);
   const still = useBackgroundStill(!!s);
   const motion = s?.backgroundMotion ?? "focused";
-  const focused = useFocused();
   const motionOff = useMotionOff();
   // A picture that may move shows its still frame unless it may move now.
   const plays = !!still && !motionOff && (motion === "always" || (motion === "focused" && focused));

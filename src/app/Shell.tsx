@@ -6,6 +6,7 @@ import { api, events, type Favourite, type SameServer, type Settings, type Vault
 import { qk, useAccounts, useGroups, useInstances } from "../data";
 import { t } from "../i18n";
 import { AddAccountDialog, type Tab as AddTab } from "../features/accounts/AddAccountDialog";
+import { onReauthenticate, reauthenticate } from "../features/accounts/reauth";
 import { AccountRail } from "../features/dashboard/AccountRail";
 import { DashboardView } from "../features/dashboard/DashboardView";
 import { useHomeTabs, useSectionOrder } from "../features/dashboard/homeLayout";
@@ -13,12 +14,14 @@ import { favouriteAccountIds } from "../features/launch/Favourites";
 import { LaunchFlight } from "../features/launch/LaunchButton";
 import { lastLaunchAccount, setSessionFps } from "../features/launch/launchQueue";
 import { isLive } from "../features/launch/Running";
-import { draftFor, EMPTY_DRAFT, type Draft } from "../features/launch/target";
+import { draftFor, EMPTY_DRAFT, acceptsPastedTarget, type Draft } from "../features/launch/target";
 import type { SettingsArea } from "../features/settings/areas";
+import type { OwnedUpdateControl } from "../features/update/OwnedUpdate";
 import { jumpTo } from "../features/settings/jumpTo";
 import { useSplashPhase } from "../features/splash/phase";
 import { onReplay, useOnboardingOpen } from "../features/onboarding/qa";
 import { overlayOpen } from "../ui/a11y";
+import { Button } from "../ui/Button";
 import { Island } from "../ui/island/Island";
 import type { IslandLeaf, IslandModel } from "../ui/island/model";
 import { markViewEntering } from "../ui/motion";
@@ -33,9 +36,7 @@ import { finishStartupNotices } from "../features/notifications/startup";
 import { MAIN_SECTIONS, requestNavigation, SECTION_ICON, SECTION_VIEW, SHORTCUT_VIEW, shortcutFor, TOOL_SECTIONS, useNavigationRequests, VIEW_NAME, type BrowseRequest, type Request, type Section, type View } from "./navigation";
 
 // Home is the start; every other view is its own chunk, fetched once Home has painted.
-const viewChunks: (() => Promise<unknown>)[] = [];
 function lazyView<M, C extends ComponentType<any>>(load: () => Promise<M>, pick: (m: M) => C) {
-  viewChunks.push(load);
   return lazy(() => load().then((m) => ({ default: pick(m) })));
 }
 const AccountsView = lazyView(() => import("../features/accounts/AccountsView"), (m) => m.AccountsView);
@@ -54,6 +55,8 @@ const ServersView = lazyView(() => import("../features/servers/ServersView"), (m
 const CrashesView = lazyView(() => import("../features/crashes/CrashesView"), (m) => m.CrashesView);
 const SettingsView = lazyView(() => import("../features/settings/SettingsView"), (m) => m.SettingsView);
 
+const SignInAgain = lazy(() => import("../features/accounts/SignInAgain").then((m) => ({ default: m.SignInAgain })));
+const CommandPalette = lazy(() => import("./CommandPalette").then((m) => ({ default: m.CommandPalette })));
 const Onboarding = lazy(() => import("../features/onboarding/Onboarding").then(({ Onboarding }) => ({ default: Onboarding })));
 
 const MAIN = ".stage main";
@@ -81,14 +84,14 @@ function readSameServer(): SameServer {
 /** What the shell shows once the vault is open: the island (in the title bar), the account rail in the
  * side layout, and one view at a time. Owns the state that must outlive a view: picked accounts, the
  * draft target, Home's tabs, a launch in flight. */
-export function Shell({ vault, settings, islandSlot }: { vault: VaultStatus; settings: Settings; islandSlot: HTMLElement | null }) {
+export function Shell({ vault, settings, islandSlot, update }: { vault: VaultStatus; settings: Settings; islandSlot: HTMLElement | null; update: OwnedUpdateControl }) {
   useFollowedGameUpdates();
   useRobloxStatus();
   const nav = usePanelWidth("nav", 228, 180, 320);
   const qc = useQueryClient();
   const accounts = useAccounts();
   useMainPlayActivity();
-  useNotificationSources(accounts.data);
+  useNotificationSources(accounts.data, update.status);
   const groups = useGroups();
   const instances = useInstances().data ?? [];
   const [view, setView] = useState<View>("dashboard");
@@ -99,6 +102,7 @@ export function Shell({ vault, settings, islandSlot }: { vault: VaultStatus; set
   const [area, setArea] = useState<SettingsArea | null>(null);
   const [group, setGroup] = useState<number | null>(null);
   const [selected, setSelected] = useState<number | null>(null);
+  const [openSelected, setOpenSelected] = useState(false);
   // The Launch view's accounts; the last one launched until something else is picked.
   const [picked, setPicked] = useState<number[]>(() => {
     const id = lastLaunchAccount();
@@ -117,6 +121,9 @@ export function Shell({ vault, settings, islandSlot }: { vault: VaultStatus; set
   // What Browse was last asked to show (an account's "Open on roblox.com"); `n` tells two alike apart.
   const [browseAsk, setBrowseAsk] = useState<(BrowseRequest & { n: number }) | null>(null);
   const [adding, setAdding] = useState(false);
+  const [palette, setPalette] = useState(false);
+  const [reauthIds, setReauthIds] = useState<number[]>([]);
+  useEffect(() => onReauthenticate((ids) => setReauthIds((opened) => opened.length ? opened : ids)), []);
   const [addOn, setAddOn] = useState<AddTab>("login");
   const phase = useSplashPhase();
   useEffect(() => {
@@ -140,9 +147,14 @@ export function Shell({ vault, settings, islandSlot }: { vault: VaultStatus; set
     document.title = `${viewName} · UnknownALT`;
   }, [viewName]);
 
-  // So a first visit doesn't wait on its chunk (a switch is a transition: the old view stays meanwhile).
+  // Warm only the common first actions, once startup and the first paint have finished.
   useEffect(() => {
-    const load = () => viewChunks.forEach((l) => void l());
+    if (phase !== "gone") return;
+    const load = () => {
+      void import("../features/accounts/AccountsView");
+      void import("../features/launch/LaunchView");
+      void import("../features/settings/SettingsView");
+    };
     // The website demo also runs in Safari, which has no requestIdleCallback before 18.4.
     if (!("requestIdleCallback" in window)) {
       const timer = setTimeout(load, 1000);
@@ -150,7 +162,7 @@ export function Shell({ vault, settings, islandSlot }: { vault: VaultStatus; set
     }
     const idle = requestIdleCallback(load, { timeout: 3000 });
     return () => cancelIdleCallback(idle);
-  }, []);
+  }, [phase]);
 
   // A new account needs its headshot; the backend only asks Roblox for the missing ones.
   // Also pre-pick a sole valid account when nothing valid is picked yet so Play is ready in one click.
@@ -233,10 +245,13 @@ export function Shell({ vault, settings, islandSlot }: { vault: VaultStatus; set
   // one that arrived while it runs.
   useEffect(() => {
     const take = () =>
-      void api.takePendingLink().then((target) => {
-        if (!target) return;
-        setDraft(draftFor(target));
-        handlers.current.go("launch");
+      void Promise.all([api.takePendingLink(), api.takeShortcutPage()]).then(([target, page]) => {
+        if (target) {
+          setDraft(draftFor(target));
+          handlers.current.go("launch");
+        } else if (page) {
+          handlers.current.go(page);
+        }
       }, toastError);
     take();
     const un = events.onOpenLink(take);
@@ -246,7 +261,7 @@ export function Shell({ vault, settings, islandSlot }: { vault: VaultStatus; set
   // Re-bound each render: Ctrl+4 needs the current draft. Alt is left alone (AltGr types characters).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (overlayOpen()) return;
+      if (overlayOpen() || onboarding || palette) return;
       const typing = e.target instanceof HTMLElement && e.target.matches("input, textarea, select, [contenteditable]");
       if (e.key === "?" && !typing && !e.ctrlKey && !e.altKey) {
         e.preventDefault();
@@ -268,6 +283,9 @@ export function Shell({ vault, settings, islandSlot }: { vault: VaultStatus; set
         e.preventDefault();
         if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
         requestNavigation("settings", "performance");
+      } else if (k === "k") {
+        e.preventDefault();
+        if (!e.repeat) setPalette(true);
       } else if (k === "n") {
         e.preventDefault();
         openAdd();
@@ -277,8 +295,21 @@ export function Shell({ vault, settings, islandSlot }: { vault: VaultStatus; set
         if (!focusIn(".stage main [data-find], #settings-search, #account-filter")) go("accounts", { focus: "#account-filter" });
       }
     };
+    const onPaste = (e: ClipboardEvent) => {
+      if (overlayOpen() || onboarding || palette || e.defaultPrevented ||
+          (e.target instanceof Element && e.target.closest("input, textarea, select, [contenteditable]:not([contenteditable=false])"))) return;
+      const text = e.clipboardData?.getData("text").trim();
+      if (!text || !acceptsPastedTarget(text)) return;
+      e.preventDefault();
+      setDraft({ ...EMPTY_DRAFT, text });
+      go("launch", { focus: "#launch-target" });
+    };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("paste", onPaste);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("paste", onPaste);
+    };
   });
 
   const failed = (!accounts.data && accounts.error) || (!groups.data && groups.error);
@@ -370,6 +401,14 @@ export function Shell({ vault, settings, islandSlot }: { vault: VaultStatus; set
         </>
       )}
       <div className="stage">
+      {(view === "dashboard" || view === "accounts") && accounts.data.some((a) => a.status === "invalid" || a.status === "challenged") &&
+        <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2">
+          <span className="text-sm text-fg-2">{t("reauth.needs")}</span>
+          <Button size="sm" icon="signin" onClick={() => reauthenticate(accounts.data!
+            .filter((a) => a.status === "invalid" || a.status === "challenged").map((a) => a.id))}>
+            {t("accounts.detail.signInAgain")}
+          </Button>
+        </div>}
         {/* Outside the keyed transition: a view whose chunk is still on its way never flashes an empty stage. */}
         <Suspense fallback={null}>
         <ViewTransition key={view} enter="view-in" exit="view-out" update="none" default="none">
@@ -395,6 +434,7 @@ export function Shell({ vault, settings, islandSlot }: { vault: VaultStatus; set
               setGroup={setGroup}
               selected={selected}
               setSelected={setSelected}
+              onOpenSelected={openSelected ? () => setOpenSelected(false) : undefined}
               onAdd={() => openAdd()}
               onLaunch={launchAs}
             />
@@ -428,7 +468,7 @@ export function Shell({ vault, settings, islandSlot }: { vault: VaultStatus; set
           ) : view === "farm" ? (
             <FarmView accounts={accounts.data} />
           ) : view === "updates" ? (
-            <UpdatesPage openedBulletin={openedBulletin} />
+            <UpdatesPage openedBulletin={openedBulletin} update={update} />
           ) : view === "discover" ? (
             <DiscoverView openGame={discoveryGame} />
           ) : view === "status" ? (
@@ -450,6 +490,14 @@ export function Shell({ vault, settings, islandSlot }: { vault: VaultStatus; set
         </Suspense>
       </div>
 
+      {reauthIds.length > 0 && <Suspense fallback={null}>
+        <SignInAgain ids={reauthIds} accounts={accounts.data} onClose={() => setReauthIds([])} />
+      </Suspense>}
+      {palette && <Suspense fallback={null}>
+        <CommandPalette accounts={accounts.data} settings={settings} vault={vault} onClose={() => setPalette(false)}
+          onView={(next) => next === "accounts" ? showAll() : go(next, { focus: MAIN })}
+          onAccount={(id) => { showAll(); setSelected(id); setOpenSelected(true); }} onFavourite={pickFavourite} onAdd={() => openAdd()} />
+      </Suspense>}
       {onboarding && <Suspense fallback={null}>
         <Onboarding
           settings={settings}

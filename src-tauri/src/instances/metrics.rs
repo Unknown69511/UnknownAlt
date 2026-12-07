@@ -251,6 +251,40 @@ pub fn read(pid: u32, t0: u64) -> Option<Reading> {
     })
 }
 
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppUsage {
+    memory_mb: f64,
+    cpu_pct: Option<f64>,
+    process_count: usize,
+}
+
+#[tauri::command(async)]
+pub fn app_usage() -> Option<AppUsage> {
+    type Sample = (Instant, HashMap<(u32, u64), u64>);
+    static LAST: Mutex<Option<Sample>> = Mutex::new(None);
+    let mut readings = HashMap::new();
+    let mut memory = 0;
+    for process in super::process::unknownalt_processes() {
+        if let Some(r) = read(process.pid, process.start_time) {
+            readings.insert((process.pid, process.start_time), r.cpu);
+            memory += r.memory;
+        }
+    }
+    if readings.is_empty() { return None; }
+    let now = Instant::now();
+    let mut last = LAST.lock().ok()?;
+    let cpu_pct = last.as_ref().and_then(|(at, before)| {
+        let elapsed = now.duration_since(*at).as_secs_f64();
+        if !(0.1..=15.0).contains(&elapsed) { return None; }
+        let ticks = readings.iter().filter_map(|(id, end)| before.get(id).map(|start| end.saturating_sub(*start))).sum::<u64>();
+        Some((100.0 * ticks as f64 / (10_000_000.0 * elapsed * f64::from(crate::commands::cores()))).clamp(0.0, 100.0))
+    });
+    let usage = AppUsage { memory_mb: memory as f64 / 1_048_576.0, cpu_pct, process_count: readings.len() };
+    *last = Some((now, readings));
+    Some(usage)
+}
+
 fn cpu_ticks(h: HANDLE) -> Option<u64> {
     let (mut created, mut exited, mut kernel, mut user) =
         (FILETIME::default(), FILETIME::default(), FILETIME::default(), FILETIME::default());

@@ -17,6 +17,27 @@ import { ActionButton } from "../kit/ActionButton";
 import { useRow } from "../kit/rowError";
 import { SettingRow } from "../kit/SettingRow";
 
+export function ExportPreferencesRow() {
+  return <SettingRow id="exportPreferences"><ExportPreferences /></SettingRow>;
+}
+
+function ExportPreferences() {
+  const row = useRow();
+  const [busy, setBusy] = useState(false);
+  async function exportFile() {
+    setBusy(true);
+    row.setError(null);
+    try {
+      const path = await saveFile({ defaultPath: "UnknownALT-preferences.json", filters: [{ name: "JSON", extensions: ["json"] }] });
+      if (!path) return;
+      await api.exportPreferences(path);
+      row.setResult(t("common.exported"));
+    } catch (e) { row.fail(e); }
+    finally { setBusy(false); }
+  }
+  return <Button size="md" icon="download" busy={busy} disabled={busy} onClick={() => void exportFile()}>{t("privacy.exportPreferences")}</Button>;
+}
+
 const backupExportFilter = () => [{ name: t("settings.backupFilter"), extensions: ["unknownalt"] }];
 const backupImportFilter = () => [{ name: t("settings.backupFilter"), extensions: ["unknownalt", "roalt"] }];
 

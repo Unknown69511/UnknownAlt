@@ -40,6 +40,10 @@ pc: boolean,
  */
 statusEveryMin: number, 
 /**
+ * Send counts of client activity for the previous UTC day.
+ */
+dailyReport: boolean,
+/**
  * Who bad alerts mention, as `<@id>` (a user) or `<@&id>` (a role); "" for no one.
  */
 ping: string, 

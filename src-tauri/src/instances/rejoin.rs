@@ -130,6 +130,8 @@ pub fn retry_clients(ids: &[String]) -> bool {
 fn wanted(s: &App, v: &Settings, r: &Rejoin) -> bool {
     let own = s.db.account(r.account_id).ok().and_then(|a| a.profile);
     enabled(&crate::performance::overlay(v, own.as_ref()), r.cause)
+        || (v.recover_stuck_launches && r.cause == CrashKind::Hang && r.stalled_launch
+            && s.db.main_account_id().is_ok_and(|main| main != Some(r.account_id)))
 }
 
 /// Disconnects follow auto-rejoin; crashes and hangs auto-restart; memory the memory limit.
@@ -242,7 +244,11 @@ async fn attempt(app: &AppHandle, s: &App, r: &Rejoin, user_id: Option<i64>, kil
     }
     // Target for this relaunch: after a 288 shutdown, failed join, or repeat rejoin, a fixed
     // Server job id falls back to its Place so UnknownAlt doesn't loop on a dead server.
-    let target = effective_target(&r.target, r.fallback_place);
+    let target = if v.rejoin_same_server && r.cause == CrashKind::Disconnect {
+        r.last_server.clone().unwrap_or_else(|| effective_target(&r.target, r.fallback_place))
+    } else {
+        effective_target(&r.target, r.fallback_place)
+    };
     // Before anything is closed: the relaunch would be refused, and the old client gone for nothing.
     let open = |s: &App| s.tracker.get(&r.from).is_some_and(|i| i.state != InstanceState::Exited);
     if open(s) && account.is_some() {
@@ -385,7 +391,7 @@ async fn attempt(app: &AppHandle, s: &App, r: &Rejoin, user_id: Option<i64>, kil
     }
     // The launch's own FPS cap carries over.
     let fps_cap = s.tracker.get(&r.from).and_then(|i| i.fps_cap);
-    match commands::launch_tracked(app, s, r.account_id, target, None, fps_cap, !*closed).await {
+    match commands::launch_tracked(app, s, r.account_id, target, None, fps_cap, !*closed, s.tracker.favourite(&r.from)).await {
         // Close all pressed during the launch: this client goes too.
         Ok((_, inst)) if !s.tracker.is_relaunching(&r.from) => {
             log::debug!("auto-{again} of instance {} dropped during the launch: closing {}", r.from, inst.id);

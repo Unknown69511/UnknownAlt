@@ -12,7 +12,7 @@ import { SettingRow } from "../settings/kit/SettingRow";
 const MANAGEMENT = ["management"] as const;
 const DIAGNOSIS = ["troubleshooter"] as const;
 const BACKUPS = ["automaticBackups"] as const;
-const useManagement = () => useQuery({ queryKey: MANAGEMENT, queryFn: api.managementStatus, refetchInterval: 2000, refetchIntervalInBackground: false });
+const useManagement = () => useQuery({ queryKey: MANAGEMENT, queryFn: api.managementStatus, refetchInterval: (q) => q.state.data?.waiting ? 2000 : 10000, refetchIntervalInBackground: false });
 export const useDiagnosis = (enabled: boolean, mode: "overview" | "repair") => useQuery({
   queryKey: DIAGNOSIS, queryFn: api.troubleshootDiagnose, enabled, retry: false,
   refetchInterval: (query) => mode === "overview" ? 15_000 :
@@ -146,10 +146,16 @@ export function AutomaticBackupsRow() {
     catch (e) { toastError(e); }
     finally { setBusy(false); }
   };
+  const verify = async () => {
+    setBusy(true);
+    try { await api.automaticBackupsVerify(); toast(t("backups.verified")); }
+    catch (e) { toastError(e); }
+    finally { setBusy(false); }
+  };
   return <SettingRow id="automaticBackups">
     <div className="flex flex-col gap-2 text-sm">
       <p className="text-fg-2">{t("backups.private")}</p>
-      <div className="flex flex-wrap gap-2"><Button size="sm" disabled={busy} onClick={() => void create()}>{t("backups.now")}</Button><Button size="sm" onClick={() => void api.automaticBackupsOpen().catch(toastError)}>{t("backups.open")}</Button></div>
+      <div className="flex flex-wrap gap-2"><Button size="sm" disabled={busy} onClick={() => void create()}>{t("backups.now")}</Button><Button size="sm" onClick={() => void api.automaticBackupsOpen().catch(toastError)}>{t("backups.open")}</Button><Button size="sm" icon="check" disabled={busy || !backups.data?.length} onClick={() => void verify()}>{t("backups.verify")}</Button></div>
       {backups.error && <p role="alert">{t("backups.readFailed")}</p>}
       {backups.data?.length === 0 && <p>{t("backups.empty")}</p>}
       <ul className="text-xs text-fg-3">{backups.data?.map((b) => <li key={b.id}>{new Date(b.createdAt).toISOString()} · {b.version} · {(b.bytes / 1048576).toFixed(1)} MB</li>)}</ul>

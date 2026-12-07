@@ -4,12 +4,15 @@ import { api, events, type VaultStatus } from "./api";
 import { qk, queryClient, useSetSettings, useSettings, useVault } from "./data";
 import { AppMenu } from "./app/AppMenu";
 import { TitleTools } from "./app/TitleTools";
-import { useTheme } from "./app/theme";
+import { useFocused, useTheme } from "./app/theme";
+import { Snow } from "./features/season/Snow";
+import { useSeasonal } from "./features/season/season";
 import { playAllAgain } from "./features/dashboard/Ended";
 import { syncPreviewPreference } from "./features/dashboard/previewFps";
 import { PublicNetworkBanner } from "./features/settings/PublicNetworkBanner";
 import { resetLaunches } from "./features/launch/launchQueue";
 import { Splash } from "./features/splash/Splash";
+import { WhileAway } from "./features/crashes/WhileAway";
 import { afterStartup } from "./features/notifications/startup";
 import { RecoveryCodeHost } from "./features/vault/recoveryCode";
 import { UnlockScreen, type LockReason } from "./features/vault/UnlockScreen";
@@ -34,7 +37,6 @@ export default function App() {
       <MotionRoot>
         <Root />
         <Toaster />
-        <Splash />
         <TooltipHost />
         <Announcer />
       </MotionRoot>
@@ -49,7 +51,16 @@ function Root() {
   const settings = useSettings();
   const setSettings = useSetSettings();
   const update = useOwnedUpdate();
-  const dark = useTheme(settings.data);
+  const focused = useFocused();
+  const [visible, setVisible] = useState(() => !document.hidden);
+  useEffect(() => {
+    const sync = () => setVisible(!document.hidden);
+    document.addEventListener("visibilitychange", sync);
+    return () => document.removeEventListener("visibilitychange", sync);
+  }, []);
+  const moving = focused && visible;
+  const dark = useTheme(settings.data, moving);
+  const seasonal = useSeasonal(settings.data?.seasonalTouches ?? "auto");
   const [lockReason, setLockReason] = useState<LockReason>("start");
   const [islandSlot, setIslandSlot] = useState<HTMLDivElement | null>(null);
   const [bootViewMounted, setBootViewMounted] = useState(false);
@@ -60,6 +71,7 @@ function Root() {
   const s = settings.data;
   // Before any child renders, so the whole tree uses the chosen language.
   useLang(s?.language);
+  document.documentElement.toggleAttribute("data-streamer", s?.streamerMode === true);
   if (s?.numberFormat) applyNumberFormat(s.numberFormat);
   const unlocked = !!v && !v.locked;
 
@@ -87,7 +99,7 @@ function Root() {
 
   const markLocked = () => {
     qc.setQueryData<VaultStatus>(qk.vault, (old) => old && { ...old, locked: true });
-    for (const queryKey of [qk.accounts, qk.presence, ["info"], qk.favourites, qk.join, qk.privateServers, qk.discord, ["robux"], ["robuxTotals"], qk.values, ["playerValue"]]) qc.removeQueries({ queryKey });
+    for (const queryKey of [qk.accounts, qk.presence, ["info"], qk.favourites, qk.join, qk.privateServers, qk.discord, ["robux"], ["robuxTotals"], qk.values, ["playerValue"], ["activity"]]) qc.removeQueries({ queryKey });
     // A launch kept on show from here (its target can hold a private server's code) goes too. The
     // backend's batch (qk.bulk) stays: "unlock, then launch the ones cancelled" shows after unlock.
     resetLaunches();
@@ -188,7 +200,10 @@ function Root() {
   const failed = vault.error ?? (!s ? settings.error : null);
   return (
     <div className="app">
+      {seasonal && s && <Snow moving={moving} />}
+      <Splash ready={bootViewMounted} moving={moving} />
       <TitleBar
+        focused={focused}
         islandSlot={setIslandSlot}
         start={<AppMenu unlocked={unlocked} vaultMode={v?.mode} onRefresh={refresh} />}
         tools={
@@ -206,6 +221,7 @@ function Root() {
       />
       {/* Unlocked, the island carries notices; locked, there is no island. */}
       {unlocked && s && !failed && <ClientManagementBar />}
+      <WhileAway active={moving} unlocked={unlocked} />
       {s && !failed && !unlocked && <PublicNetworkBanner settings={s} />}
       {failed ? (
         <LoadFailed title={t("app.startFailed")} error={failed} onRetry={() => qc.invalidateQueries()} />
@@ -218,7 +234,7 @@ function Root() {
         </>
       ) : (
         <Suspense fallback={<div className="flex-1" />}>
-          <Shell vault={v} settings={s} islandSlot={islandSlot} />
+          <Shell vault={v} settings={s} islandSlot={islandSlot} update={update} />
           <StartupReady onReady={setBootViewMounted} />
         </Suspense>
       )}

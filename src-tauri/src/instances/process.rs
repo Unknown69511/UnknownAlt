@@ -37,6 +37,34 @@ pub struct ProcInfo {
     pub start_time: u64,
 }
 
+/// This app and WebView2 descendants, sampled only while Monitor is open.
+pub fn unknownalt_processes() -> Vec<ProcInfo> {
+    let root = std::process::id();
+    let Some(root_start) = start_time(root) else { return Vec::new(); };
+    let mut nodes = Vec::new();
+    unsafe {
+        if let Ok(snapshot) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) {
+            let snapshot = Owned::new(snapshot);
+            let mut entry = PROCESSENTRY32W { dwSize: size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+            let mut more = Process32FirstW(*snapshot, &mut entry).is_ok();
+            while more {
+                if is_named(&entry.szExeFile, "msedgewebview2.exe") {
+                    nodes.push((entry.th32ProcessID, entry.th32ParentProcessID));
+                }
+                more = Process32NextW(*snapshot, &mut entry).is_ok();
+            }
+        }
+    }
+    let mut ours = vec![ProcInfo { pid: root, start_time: root_start }];
+    while let Some(index) = nodes.iter().position(|(_, parent)| ours.iter().any(|p| p.pid == *parent)) {
+        let (pid, _) = nodes.swap_remove(index);
+        if let Some(start_time) = start_time(pid).filter(|&start| start >= root_start) {
+            ours.push(ProcInfo { pid, start_time });
+        }
+    }
+    ours
+}
+
 /// Running `RobloxPlayerBeta.exe` processes.
 pub fn roblox_processes() -> Vec<ProcInfo> {
     named(CLIENT_EXE)

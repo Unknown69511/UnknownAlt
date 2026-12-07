@@ -56,7 +56,7 @@ export function DetailPanel({ account: a, groups, vaultMode, clipboardSeconds, c
         <div className="min-w-0 flex-1 flex flex-col pt-0.5">
           <h2 className="acc-detail-name truncate">{accountName(a)}</h2>
           <span className="flex items-center gap-0.5 min-w-0 text-fg-2">
-            <span className="mono text-[13px] truncate selectable">@{username}</span>
+            <span data-private-account className="mono text-[13px] truncate selectable">@{username}</span>
             <IconButton icon="copy" size="sm" iconSize={13} label={t("accounts.menu.copyUsername")} onClick={() => clip(username, t("accounts.menu.usernameCopied"))} />
           </span>
           <span className="flex items-center gap-0.5 min-w-0 text-fg-3 -mt-1">

@@ -1,20 +1,21 @@
 import { useEffect, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { api, events, type AccountSummary } from "../../api";
+import { api, events, type AccountSummary, type AppUpdate } from "../../api";
 import { useCrashes, useInstances } from "../../data";
-import { useOwnedUpdate } from "../update/OwnedUpdate";
 import { useAnnouncementFeed } from "../update/UpdatesPage";
 import { notify, openNotice, useNotifications } from "./store";
 import { useMainGaming } from "../accounts/mainPlayActivity";
 import { dropStartupNotices } from "./startup";
 
-export function useNotificationSources(accounts: AccountSummary[] | undefined) {
+export function useNotificationSources(accounts: AccountSummary[] | undefined, status: AppUpdate | undefined) {
   const { options } = useNotifications();
-  const { status } = useOwnedUpdate();
   const crashes = useCrashes();
   const clients = useInstances();
   const since = useRef(Date.now());
   const previous = useRef(new Map<string, { state: string; startedAt: number }>());
+  const disconnects = useRef(new Set<string>());
+  const disconnectTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (disconnectTimer.current !== null) clearTimeout(disconnectTimer.current); }, []);
   const gaming = useMainGaming();
   useAnnouncementFeed(options.announcements && !gaming);
 
@@ -43,8 +44,16 @@ export function useNotificationSources(accounts: AccountSummary[] | undefined) {
     for (const client of clients.data) {
       const known = before.get(client.id);
       if (client.state === "disconnected" && known && known.state !== "disconnected") {
-        notify("disconnects", `${client.id}:${client.startedAt}:${Math.floor(Date.now() / 60_000)}`,
-          "A managed Roblox client lost its connection.", { view: "monitor" });
+        disconnects.current.add(`${client.id}:${client.startedAt}`);
+        disconnectTimer.current ??= setTimeout(() => {
+          const ids = [...disconnects.current].sort();
+          disconnects.current.clear();
+          disconnectTimer.current = null;
+          const wave = ids.length >= 3;
+          const detail = ids.length === 1 ? "A managed Roblox client lost its connection." : `${ids.length} managed Roblox clients disconnected close together.`;
+          notify("disconnects", `group:${ids[0]}:${Math.floor(Date.now() / 60_000)}`,
+            wave ? `${detail} Check Roblox Status for service incidents.` : detail, { view: wave ? "status" : "monitor" });
+        }, 4000);
       }
     }
   }, [clients.data]);

@@ -2,8 +2,9 @@ import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { api, asError, type AccountInfo, type AccountPatch, type AccountSummary, type Group, type Instance, type Presence, type ServerVisit } from "../../api";
 import { browseAs } from "../../app/navigation";
+import { reauthenticate } from "./reauth";
+import { api, asError, type AccountInfo, type AccountPatch, type AccountSummary, type Group, type Instance, type Presence, type ServerVisit } from "../../api";
 import { groupColor, qk, useAccountInfo, useBulk, useInstances, useMultiStatus, useUpdateAccount } from "../../data";
 import { fmtDate, fmtList, t, type Key } from "../../i18n";
 import { Chip, Disclosure, Skeleton } from "../../ui/Bits";
@@ -85,6 +86,7 @@ export function DetailOverview({ account: a, groups, checking, instance, onValid
   const info = useAccountInfo(a.id);
   // Only info that belongs to this Roblox user (local ids can be reused after a removal).
   const d = info.data?.userId === a.userId ? info.data : undefined;
+  const moderation = useQuery({ queryKey: ["moderation", a.id, a.userId], queryFn: () => api.accountModeration(a.id), enabled: false, retry: false });
   const infoError = info.isError && !d && (
     <div className="flex flex-col items-start gap-3">
       <p role="alert" className="alert">{friendly(asError(info.error))}</p>
@@ -120,12 +122,26 @@ export function DetailOverview({ account: a, groups, checking, instance, onValid
             {t("accounts.menu.validate")}
           </Button>
         ) : (
-          <Button icon="signin" block onClick={() => browseAs(a.id, "login")}>
+          <Button icon="signin" block onClick={() => reauthenticate([a.id])}>
             {t("accounts.detail.signInAgain")}
           </Button>
         )}
       </Section>
 
+      <Section label={t("security.checkup")}>
+        <ul className="flex flex-wrap gap-2">
+          <li className="tag">{t(!d || d.twoStepMethods === null ? "accounts.badge.twoStepUnknown" : d.twoStepMethods.length ? "accounts.badge.twoStepOn" : "accounts.badge.twoStepOff")}</li>
+          <li className="tag">{t(!d || d.emailVerified === null ? "accounts.badge.emailUnknown" : d.emailVerified ? "accounts.badge.emailVerified" : "accounts.badge.emailNotVerified")}</li>
+        </ul>
+        <div className="flex flex-wrap gap-2">
+          <Button size="md" icon="shield" busy={moderation.isFetching} onClick={() => void moderation.refetch()}>{t("security.moderationCheck")}</Button>
+          <Button size="md" iconEnd="external" onClick={() => browseAs(a.id, "my/account#!/security")}>{t("security.openRoblox")}</Button>
+        </div>
+        {moderation.isFetched && <p role="status" className={!moderation.isError && moderation.data ? "alert" : "text-fg-2"}>
+          {t(moderation.isError ? "security.moderationUnknown" : moderation.data === "ban" ? "security.moderationBan" : moderation.data === "warning" ? "security.moderationWarning" : "security.moderationUnknown")}
+        </p>}
+        {!moderation.isError && moderation.data && <Button size="md" iconEnd="external" onClick={() => openLink("https://en.help.roblox.com/hc/en-us/articles/360000245263")}>{t("security.moderationHelp")}</Button>}
+      </Section>
       <Section label={t("accounts.detail.presence")}>
         {d ? <PresenceBlock p={d.presence} /> : infoError || <Skeleton width={160} height={18} />}
       </Section>
@@ -423,21 +439,6 @@ function badges(d: AccountInfo): Badge[] {
   if (d.isBanned) out.push({ label: t("accounts.badge.banned"), tone: "warn" });
   if (d.subscription === "plus") out.push({ label: t("accounts.badge.plus"), tone: "on" });
   if (d.subscription === "premium") out.push({ label: t("accounts.badge.premium"), tone: "on" });
-  const m = d.twoStepMethods;
-  out.push(
-    m === null
-      ? { label: t("accounts.badge.twoStepUnknown"), title: t(NO_ANSWER) }
-      : m.length
-        ? { label: t("accounts.badge.twoStepOn"), tone: "on", title: fmtList(m) }
-        : { label: t("accounts.badge.twoStepOff") },
-  );
-  out.push(
-    d.emailVerified === null
-      ? { label: t("accounts.badge.emailUnknown"), title: t(NO_ANSWER) }
-      : d.emailVerified
-        ? { label: t("accounts.badge.emailVerified"), tone: "on" }
-        : { label: t("accounts.badge.emailNotVerified") },
-  );
   if (d.verifiedBadge) out.push({ label: t("accounts.badge.verified"), tone: "on" });
   return out;
 }

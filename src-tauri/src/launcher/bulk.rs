@@ -390,6 +390,7 @@ pub fn start(app: AppHandle, mut req: BulkRequest) -> Result<String> {
     }
     if let Some(batch) = s.bulk.batch().as_ref() {
         let _ = app.emit(EVENT, &batch.progress);
+        crate::tray::batch_progress(&app, &batch.progress);
     }
     log::info!("bulk batch {}: {} account(s)", progress.batch_id, accounts.len());
     let run = Run { app: app.clone(), batch_id: progress.batch_id.clone(), cancel, accounts };
@@ -575,7 +576,7 @@ impl Run {
                 }
                 self.set_stage(i, BulkStage::Ticket);
                 last_started = None;
-                let refused = match crate::commands::launch_tracked(&self.app, &s, a.id, target.clone(), Some((&self.batch_id, req.delay_ms)), req.fps_cap, true).await {
+                let refused = match crate::commands::launch_tracked(&self.app, &s, a.id, target.clone(), Some((&self.batch_id, req.delay_ms)), req.fps_cap, true, req.favourite_id).await {
                     Ok((info, inst)) => {
                         let started = Instant::now();
                         self.update(|p| {
@@ -893,6 +894,7 @@ impl Run {
         if b.progress != before {
             // Publish in mutation order, including cancellation from the UI.
             let _ = self.app.emit(EVENT, &b.progress);
+            crate::tray::batch_progress(&self.app, &b.progress);
         }
     }
 }
@@ -1340,7 +1342,7 @@ mod tests {
         let mut it = item(BulkStage::InGame, true);
         assert_eq!(mirror_item(&mut it, &instance(Disconnected, None), &a), None);
         assert_eq!(it.stage, BulkStage::Done);
-        let req = BulkRequest { account_ids: vec![1], target: LaunchTarget::FollowUser { user_id: 1 }, delay_ms: 0, same_server: SameServer::Off, fps_cap: None };
+        let req = BulkRequest { account_ids: vec![1], target: LaunchTarget::FollowUser { user_id: 1 }, delay_ms: 0, same_server: SameServer::Off, fps_cap: None , favourite_id: None,};
         let mut p = new_progress("b".into(), &req, &[a]);
         p.items[0] = it;
         assert!(settled(&p));
@@ -1349,7 +1351,7 @@ mod tests {
     #[tokio::test]
     async fn cancelling_one_pending_account_wakes_it_and_blocks_process_start() {
         let ids = vec![1, 2, 3];
-        let req = BulkRequest { account_ids: ids.clone(), target: LaunchTarget::Place { place_id: 1, launch_data: None }, delay_ms: 6_000, same_server: SameServer::Off, fps_cap: None };
+        let req = BulkRequest { account_ids: ids.clone(), target: LaunchTarget::Place { place_id: 1, launch_data: None }, delay_ms: 6_000, same_server: SameServer::Off, fps_cap: None , favourite_id: None,};
         let progress = new_progress("active".into(), &req, &accounts(&ids));
         let bulk = Bulk::new();
         *bulk.batch() = Some(Batch { progress, cancel: Arc::new(AtomicBool::new(false)) });
@@ -1371,7 +1373,7 @@ mod tests {
     #[test]
     fn cancel_all_preserves_five_joined_accounts_and_cannot_cancel_a_committed_start() {
         let ids = (1..=7).collect::<Vec<_>>();
-        let req = BulkRequest { account_ids: ids.clone(), target: LaunchTarget::Place { place_id: 1, launch_data: None }, delay_ms: 6_000, same_server: SameServer::Off, fps_cap: None };
+        let req = BulkRequest { account_ids: ids.clone(), target: LaunchTarget::Place { place_id: 1, launch_data: None }, delay_ms: 6_000, same_server: SameServer::Off, fps_cap: None , favourite_id: None,};
         let mut progress = new_progress("active".into(), &req, &accounts(&ids));
         for item in progress.items.iter_mut().take(5) {
             item.stage = BulkStage::InGame;
@@ -1435,7 +1437,7 @@ mod tests {
         drop(rejoin);
         assert!(b.check_single_launch().is_ok() && !b.any_busy());
 
-        let req = BulkRequest { account_ids: vec![1], target: LaunchTarget::Place { place_id: 1, launch_data: None }, delay_ms: 0, same_server: SameServer::PickFirst, fps_cap: None };
+        let req = BulkRequest { account_ids: vec![1], target: LaunchTarget::Place { place_id: 1, launch_data: None }, delay_ms: 0, same_server: SameServer::PickFirst, fps_cap: None , favourite_id: None,};
         let progress = new_progress("b".into(), &req, &accounts(&[1]));
         *b.batch() = Some(Batch { progress, cancel: Arc::new(AtomicBool::new(false)) });
         assert!(b.begin_rejoin().is_none() && b.any_busy());
@@ -1502,8 +1504,8 @@ mod tests {
             target: LaunchTarget::Place { place_id: 1818, launch_data: None },
             delay_ms: 6_000,
             same_server: SameServer::Off,
-           
             fps_cap: None,
+            favourite_id: None,
         };
         let mut p = new_progress("b".into(), &req, &accounts(&req.account_ids));
         assert_eq!(p.items[4].user_id, 5_000);
@@ -1534,7 +1536,7 @@ mod tests {
             target: LaunchTarget::FollowUser { user_id: 1 },
             delay_ms: 500,
             same_server: SameServer::PickFirst,
-            fps_cap: None,
+            fps_cap: None, favourite_id: None,
         };
         let accounts = accounts(&req.account_ids);
         let mut p = new_progress("b".into(), &req, &accounts);

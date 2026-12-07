@@ -18,4 +18,6 @@ pub mod window;
 mod tracker;
 
 pub mod rejoin;
+pub mod reasons;
+pub mod client_windows;
 pub use tracker::{LOG_SKEW_SECS, Tracker, Transition, auth_failed, challenged, closed, SPOTS_KEY, frame_size, hung, layout_area, layout_batch_done, unexpected, wrong_account};

@@ -12,13 +12,13 @@ export type Goal = { id: string; icon: IconName; title: Key; say: Key; start: re
 const LISTED: readonly Goal[] = [
   {
     id: "many", icon: "accounts", title: "settings.goal.many", say: "settings.goal.manySay",
-    start: ["multi", "launchDelay"], tune: ["protectMain", "launchArgs"], links: ["launch.windowLayout", "launch.fpsCap", "acct.main"],
+    start: ["multi", "launchDelay"], tune: ["protectMain", "launchArgs", "windowNames"], links: ["launch.windowLayout", "launch.fpsCap", "acct.main"],
   },
   {
     id: "online", icon: "refresh", title: "settings.goal.online", say: "settings.goal.onlineSay",
-    start: ["autoRejoin", "autoRestart", "antiAfk"], tune: ["smartQueue", "closeToTray", "breaker", "restartEvery", "closeAfter", "memRestart", "signInWatch"], links: ["acct.bringBack", "client.antiAfk"],
+    start: ["autoRejoin", "autoRestart", "antiAfk"], tune: ["smartQueue", "closeToTray", "breaker", "restartEvery", "closeAfter", "memRestart", "signInWatch", "keepPcAwake", "sessionMaintenance"], links: ["acct.bringBack", "client.antiAfk"],
   },
-  { id: "stop", icon: "stop", title: "settings.goal.stop", say: "settings.goal.stopSay", start: ["panic"], tune: ["closeGrace", "shutdown"], links: [] },
+  { id: "stop", icon: "stop", title: "settings.goal.stop", say: "settings.goal.stopSay", start: ["panic"], tune: ["closeGrace", "closeAltsAt", "shutdown"], links: [] },
   {
     id: "roblox", icon: "rocket", title: "settings.goal.roblox", say: "settings.goal.robloxSay",
     start: ["client", "autoUpdate"], tune: ["defaultLauncher", "askBrowserLinks", "browserData", "cleanLogs"], links: ["mods.on"],
@@ -27,25 +27,25 @@ const LISTED: readonly Goal[] = [
     id: "lighter", icon: "gauge", title: "settings.goal.lighter", say: "settings.goal.lighterSay",
     top: ["presets", "bench"],
     start: ["fpsCap", "lowGraphics", "minimize", "mute"],
-    tune: ["lighterRendering", "customFlags", "tinyOnLaunch", "adaptive", "fairCap", "spread", "trim", "memThrottle", "previewFps", "bandwidth"],
+    tune: ["lighterRendering", "customFlags", "tinyOnLaunch", "adaptive", "fairCap", "loadShield", "highMemoryProtection", "spread", "trim", "memThrottle", "previewFps", "bandwidth"],
     end: ["share"],
     links: [],
   },
   {
     id: "look", icon: "palette", title: "settings.goal.look", say: "settings.goal.lookSay",
-    start: ["theme", "themes", "accent", "language"], tune: ["look", "lookShare", "corners", "background", "density", "tabLayout", "sounds", "motion", "skipSplash", "numberFormat"], links: [],
+    start: ["theme", "themes", "accent", "language", "seasonalTouches"], tune: ["look", "lookShare", "corners", "background", "density", "tabLayout", "sounds", "motion", "skipSplash", "numberFormat"], links: [],
   },
   {
     id: "protect", icon: "shield", title: "settings.goal.protect", say: "settings.goal.protectSay",
-    start: ["encryption", "masterPassword", "recoveryCode", "autoLock", "lockPurchases"], tune: ["lockOnSessionLock", "clipboard", "publicNetworks"], links: [],
+    start: ["encryption", "masterPassword", "recoveryCode", "autoLock", "lockPurchases"], tune: ["lockOnSessionLock", "clipboard", "publicNetworks", "vaultActivity", "streamerMode"], links: [],
   },
-  { id: "data", icon: "database", title: "settings.goal.data", say: "settings.goal.dataSay", start: ["backup"], tune: ["automaticBackups", "dataFolder", "cache"], links: [] },
+  { id: "data", icon: "database", title: "settings.goal.data", say: "settings.goal.dataSay", start: ["backup"], tune: ["automaticBackups", "automaticBackupSchedule", "exportPreferences", "dataFolder", "cache"], links: [] },
   {
     id: "alerts", icon: "bell", title: "settings.goal.alerts", say: "settings.goal.alertsSay",
     start: [], tune: [], links: ["presence", "webhook", "ev.crash", "ev.disconnect", "statusSummary", "acct.discordMuted"],
   },
-  { id: "keys", icon: "keyboard", title: "settings.goal.keys", say: "settings.goal.keysSay", start: ["keyToggle", "keyTile", "keyMinimize"], tune: [], links: [], end: ["keys"] },
-  { id: "about", icon: "info", title: "settings.goal.about", say: "settings.goal.aboutSay", start: ["privateUpdates"], tune: ["rolimons", "version", "replayTour", "support"], links: [] },
+  { id: "keys", icon: "keyboard", title: "settings.goal.keys", say: "settings.goal.keysSay", start: ["keyToggle", "keyTile", "keyMinimize"], tune: ["keyNextClient", "keyPreviousClient"], links: [], end: ["keys"] },
+  { id: "about", icon: "info", title: "settings.goal.about", say: "settings.goal.aboutSay", start: ["privateUpdates"], tune: ["rolimons", "version", "verifyCopy", "externalHosts", "replayTour", "support"], links: [] },
 ];
 
 const placed = new Set(LISTED.flatMap((g) => [...g.start, ...g.tune]));

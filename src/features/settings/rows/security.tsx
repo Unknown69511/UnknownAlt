@@ -6,12 +6,23 @@ import { t } from "../../../i18n";
 import { Skeleton } from "../../../ui/Bits";
 import { Button } from "../../../ui/Button";
 import { Segmented, Switch } from "../../../ui/controls";
-import { ConfirmDialog } from "../../../ui/Dialog";
+import { ActivityList } from "../../crashes/ActivityList";
+import { ConfirmDialog, Dialog } from "../../../ui/Dialog";
 import { Swap } from "../../../ui/motion";
 import { PasswordDialog } from "../../vault/PasswordDialog";
 import { VaultFlowDialog, type VaultFlow } from "../../vault/VaultFlowDialog";
 import { useRow } from "../kit/rowError";
 import { SettingRow } from "../kit/SettingRow";
+
+export function VaultActivityRow() {
+  const [open, setOpen] = useState(false);
+  return <SettingRow id="vaultActivity">
+    <Button size="md" icon="clock" onClick={() => setOpen(true)}>{t("activity.vault")}</Button>
+    {open && <Dialog open title={t("activity.vault")} onClose={() => setOpen(false)} width={700}>
+      <div className="dlg-body"><ActivityList vaultOnly /></div>
+    </Dialog>}
+  </SettingRow>;
+}
 
 /** Windows protection or a master password. Setting one is a flow of its own (password, then the
  * recovery code offer); removing it asks for it. The segment moves only once the vault has changed. */

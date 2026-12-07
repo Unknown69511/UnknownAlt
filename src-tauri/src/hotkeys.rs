@@ -34,7 +34,7 @@ pub fn id_of(key: &Shortcut) -> Option<String> {
 /// favourite's key as it is about to be saved, in place of its stored one (no id: a new favourite,
 /// whose key runs nothing until `sync` gives it its id).
 fn wanted(s: &App, v: &Settings, fav: Option<(Option<i64>, &str)>) -> Vec<(String, String)> {
-    let mut out: Vec<(String, String)> = [(&v.toggle_hotkey, "toggle"), (&v.tile_hotkey, "tile"), (&v.minimize_hotkey, "minimize-all")]
+    let mut out: Vec<(String, String)> = [(&v.toggle_hotkey, "toggle"), (&v.tile_hotkey, "tile"), (&v.minimize_hotkey, "minimize-all"), (&v.next_client_hotkey, "next-client"), (&v.previous_client_hotkey, "previous-client")]
         .into_iter()
         .map(|(k, id)| (k.trim().to_owned(), id.to_owned()))
         .collect();

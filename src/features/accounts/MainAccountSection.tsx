@@ -7,7 +7,7 @@ import { Dialog } from "../../ui/Dialog";
 import { Input } from "../../ui/Field";
 import { Icon } from "../../ui/Icon";
 import { MenuItem } from "../../ui/Popover";
-import { accountName, Avatar, MainBadge } from "./shared";
+import { accountName, Avatar, MainBadge, streamerMode } from "./shared";
 
 export function MainAccountMenuItem({ account }: { account: AccountSummary }) {
   const update = useUpdateAccount();
@@ -41,7 +41,7 @@ export function MainAccountSection({ accounts, onAdd, heading = "accounts.main.t
           <h2 id={title} className="section-title text-sm">{t(heading)}</h2>
           {main ? (
             <div className="flex gap-2 items-center min-w-0">
-              <span className="text-sm text-fg-2 truncate" title={`@${main.username}`}>{accountName(main) === main.username ? `@${main.username}` : `${accountName(main)} · @${main.username}`}</span>
+              <span className="text-sm text-fg-2 truncate" title={streamerMode() ? undefined : `@${main.username}`}>{streamerMode() ? accountName(main) : accountName(main) === main.username ? `@${main.username}` : `${accountName(main)} · @${main.username}`}</span>
               <MainBadge />
             </div>
           ) : <p className="text-sm text-fg-2">{t("accounts.main.empty")}</p>}
@@ -72,7 +72,7 @@ export function MainAccountSection({ accounts, onAdd, heading = "accounts.main.t
                   <Avatar account={a} size={28} />
                   <span className="flex-1 min-w-0 flex flex-col text-start">
                     <span className="truncate">{accountName(a)}</span>
-                    <span className="truncate text-xs text-fg-2">@{a.username}</span>
+                    <span data-private-account className="truncate text-xs text-fg-2">@{a.username}</span>
                   </span>
                   {a.main && <MainBadge />}
                 </button>

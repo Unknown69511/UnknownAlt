@@ -301,6 +301,26 @@ pub enum NumberFormat {
     Full,
 }
 
+#[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[serde(rename_all = "lowercase")]
+#[ts(export)]
+pub enum SeasonalTouches {
+    #[default]
+    Auto,
+    On,
+    Off,
+}
+
+#[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[serde(rename_all = "lowercase")]
+#[ts(export)]
+pub enum WindowNames {
+    #[default]
+    Off,
+    Alias,
+    Username,
+}
+
 /// App settings, stored as one JSON value. New fields need `#[serde(default)]` semantics,
 /// which the struct-level default gives.
 #[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
@@ -319,6 +339,17 @@ pub struct Settings {
     /// How much of the theme's background covers a custom background image, 0-95 %.
     pub background_dim: u8,
     pub background_motion: BackgroundMotion,
+    pub seasonal_touches: SeasonalTouches,
+    pub automatic_backup_hours: u32,
+    pub keep_pc_awake: bool,
+    pub close_alts_at: i64,
+    pub streamer_mode: bool,
+    pub session_maintenance: bool,
+    pub load_shield: bool,
+    pub high_memory_protection: bool,
+    pub next_client_hotkey: String,
+    pub previous_client_hotkey: String,
+    pub window_names: WindowNames,
     pub density: Density,
     /// Master-password mode only.
     pub auto_lock_minutes: u32,
@@ -338,6 +369,8 @@ pub struct Settings {
     /// Relaunch a client Roblox disconnects (kicked, server shut down, connection lost; not the
     /// player's own Leave or a sign-in elsewhere) into the same target, within the breaker.
     pub auto_rejoin: bool,
+    pub rejoin_same_server: bool,
+    pub recover_stuck_launches: bool,
     /// Relaunch a client that ended without UnknownALT closing it or stopped responding (a window
     /// closed by hand looks the same, so it is opt-in), within the breaker.
     pub auto_restart_on_crash: bool,
@@ -647,6 +680,8 @@ pub struct DiscordEvents {
     pub pc: bool,
     /// A summary of the running clients every this many minutes (0: off, else 5..=1440).
     pub status_every_min: u32,
+    /// Send counts of client activity for the previous UTC day.
+    pub daily_report: bool,
     /// Who bad alerts mention, as `<@id>` (a user) or `<@&id>` (a role); "" for no one.
     pub ping: String,
     /// Which severities fire `ping`: only urgent ones (default), or warnings too.
@@ -669,6 +704,7 @@ impl Default for DiscordEvents {
             update: true,
             pc: false,
             status_every_min: 0,
+            daily_report: false,
             ping: String::new(),
             ping_level: PingLevel::default(),
         }
@@ -712,6 +748,17 @@ impl Default for Settings {
             corners: 100,
             background_dim: 60,
             background_motion: BackgroundMotion::Focused,
+            seasonal_touches: SeasonalTouches::Auto,
+            automatic_backup_hours: 0,
+            keep_pc_awake: false,
+            close_alts_at: 0,
+            streamer_mode: false,
+            session_maintenance: false,
+            load_shield: false,
+            high_memory_protection: false,
+            next_client_hotkey: String::new(),
+            previous_client_hotkey: String::new(),
+            window_names: WindowNames::Off,
             density: Density::Detailed,
             auto_lock_minutes: 15,
             lock_on_session_lock: true,
@@ -721,6 +768,8 @@ impl Default for Settings {
             protect_shared_login: true,
             launch_delay_ms: 6_000,
             auto_rejoin: false,
+            rejoin_same_server: false,
+            recover_stuck_launches: false,
             auto_restart_on_crash: false,
             breaker_max: 3,
             breaker_window_min: 10,
@@ -797,6 +846,17 @@ pub struct SettingsPatch {
     pub background_dim: Option<u8>,
     #[ts(optional)]
     pub background_motion: Option<BackgroundMotion>,
+    pub seasonal_touches: Option<SeasonalTouches>,
+    pub automatic_backup_hours: Option<u32>,
+    pub keep_pc_awake: Option<bool>,
+    pub close_alts_at: Option<i64>,
+    pub streamer_mode: Option<bool>,
+    pub session_maintenance: Option<bool>,
+    pub load_shield: Option<bool>,
+    pub high_memory_protection: Option<bool>,
+    pub next_client_hotkey: Option<String>,
+    pub previous_client_hotkey: Option<String>,
+    pub window_names: Option<WindowNames>,
     #[ts(optional)]
     pub density: Option<Density>,
     #[ts(optional)]
@@ -813,6 +873,10 @@ pub struct SettingsPatch {
     pub launch_delay_ms: Option<u32>,
     #[ts(optional)]
     pub auto_rejoin: Option<bool>,
+    #[ts(optional)]
+    pub rejoin_same_server: Option<bool>,
+    #[ts(optional)]
+    pub recover_stuck_launches: Option<bool>,
     #[ts(optional)]
     pub auto_restart_on_crash: Option<bool>,
     #[ts(optional)]
@@ -1133,6 +1197,16 @@ pub struct Favourite {
     pub options: FavouriteOptions,
 }
 
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, TS, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum AltLaunchPreset {
+    UltraAlts,
+    MaxAlts,
+    Balanced,
+    RobloxDefaults,
+}
+
 /// How a favourite launches besides where: what a one-click, tray or hotkey launch uses, and what
 /// picking it in Play sets.
 #[derive(Serialize, Deserialize, TS, Clone, Debug, Default, PartialEq, Eq)]
@@ -1148,6 +1222,11 @@ pub struct FavouriteOptions {
     pub group_ids: Vec<i64>,
     /// A system-wide key combination that launches it, like "Ctrl+Alt+1"; "" for none.
     pub hotkey: String,
+    #[ts(optional)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub launch_preset: Option<AltLaunchPreset>,
+    #[ts(optional)]
+    pub use_preset_for_game: Option<bool>,
 }
 
 #[derive(Deserialize, TS, Clone, Debug)]
@@ -1439,6 +1518,9 @@ pub struct BulkRequest {
     /// those.
     #[serde(default)]
     pub fps_cap: Option<u32>,
+    #[ts(optional)]
+    #[serde(default)]
+    pub favourite_id: Option<i64>,
 }
 
 /// One account's progress. After `Starting` it mirrors its client (`Instance`).
@@ -1648,7 +1730,7 @@ pub struct AppUpdate {
     pub current: String,
     /// The newer version (`x.y.z`); None when up to date or not checked yet.
     pub available: Option<String>,
-    #[ts(type = "\"unconfigured\" | \"idle\" | \"checking\" | \"available\" | \"downloading\" | \"verifying\" | \"installing\" | \"error\"")]
+    #[ts(type = "\"unconfigured\" | \"idle\" | \"checking\" | \"available\" | \"preparing\" | \"downloading\" | \"verifying\" | \"installing\" | \"error\"")]
     pub state: String,
     #[ts(type = "number")]
     pub downloaded: u64,

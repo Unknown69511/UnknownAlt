@@ -24,6 +24,18 @@ export const EMPTY_DRAFT: Draft = { text: "", place: "", parsed: null, user: nul
 
 const WEB = "https://www.roblox.com";
 
+export function acceptsPastedTarget(text: string) {
+  if (text.length > 4096 || /[\r\n]/.test(text)) return false;
+  if (/^(?:[1-9]\d{0,15}|@[\w]{3,20})$/.test(text)) return true;
+  try {
+    const url = new URL(/^roblox\.com\//i.test(text) || /^www\.roblox\.com\//i.test(text) ? `https://${text}` : text);
+    if (url.username || url.password || url.port) return false;
+    if (url.protocol === "roblox:") return ["experiences", "navigation"].includes(url.hostname);
+    return url.protocol === "https:" && ["roblox.com", "www.roblox.com"].includes(url.hostname)
+      && /^(?:\/[a-z]{2}(?:-[a-z0-9]{2,4})?)?\/(games|share|users)(?:\/|$)/i.test(url.pathname);
+  } catch { return false; }
+}
+
 /** Text the parser reads back as the same target. */
 export function targetText(t: LaunchTarget): string {
   switch (t.kind) {

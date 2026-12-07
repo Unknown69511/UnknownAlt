@@ -9,7 +9,7 @@ import { SPRING, TWEEN, useReducedMotionFlag } from "./motion";
 import { signal } from "./signal";
 
 type Tone = "ok" | "error";
-type Item = { id: number; text: string; tone: Tone; open?: () => void };
+type Item = { id: number; text: string; tone: Tone; open?: () => void; undo?: () => void; commit?: () => void };
 
 let items: Item[] = [];
 let nextId = 0;
@@ -20,18 +20,35 @@ const publish = (next: Item[]) => {
 };
 
 /** Gone from the list at once; AnimatePresence plays its exit. */
-function dismiss(id: number) {
+function dismiss(id: number, undo = false) {
+  clearTimeout(timers.get(id));
   timers.delete(id);
-  publish(items.filter((t) => t.id !== id));
+  const item = items.find((entry) => entry.id === id);
+  publish(items.filter((entry) => entry.id !== id));
+  if (undo) item?.undo?.();
+  else item?.commit?.();
+}
+
+function push(item: Omit<Item, "id">, ms: number | null) {
+  const id = ++nextId;
+  // An unrelated notification must never hide an active Undo action.
+  const next = [...items.filter((entry) => entry.undo), ...items.filter((entry) => !entry.undo).slice(-3), { id, ...item }];
+  for (const gone of items) {
+    if (!next.includes(gone)) { clearTimeout(timers.get(gone.id)); timers.delete(gone.id); }
+  }
+  publish(next.sort((a, b) => a.id - b.id));
+  if (ms !== null) later(id, ms);
 }
 
 /** Shows a short message at the bottom end. Callable from anywhere, including outside React. A
  *  sticky one stays until dismissed. */
 export function toast(text: string, tone: Tone = "ok", sticky = false, sound?: Sound, open?: () => void) {
   playSound(sound ?? (tone === "error" ? "error" : "success"));
-  const id = ++nextId;
-  publish([...items.slice(-3), { id, text, tone, open }]);
-  if (!sticky) later(id, tone === "error" ? 7000 : 4000);
+  push({ text, tone, open }, sticky ? null : tone === "error" ? 7000 : 4000);
+}
+
+export function toastUndo(text: string, undo: () => void, commit: () => void) {
+  push({ text, tone: "ok", undo, commit }, 8000);
 }
 
 /** Pointer or focus on a toast holds it: it is being read. */
@@ -154,6 +171,7 @@ export function Toaster() {
           <span aria-hidden="true" className="toast-mark" />
           {item.open ? <button className="flex-1 min-w-0 break-words text-start" onClick={() => { dismiss(item.id); item.open?.(); }}>{item.text}</button>
             : <span className="flex-1 min-w-0 break-words">{item.text}</span>}
+          {item.undo && <Button size="sm" onClick={() => dismiss(item.id, true)}>{t("common.undo")}</Button>}
           <IconButton icon="x" size="sm" label={t("common.dismiss")} onClick={() => dismiss(item.id)} />
         </motion.div>
       ))}

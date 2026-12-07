@@ -5,6 +5,30 @@
 
 use std::sync::{Mutex, MutexGuard};
 
+use tauri::window::{ProgressBarState, ProgressBarStatus};
+
+pub fn batch_progress(app: &tauri::AppHandle, batch: &crate::model::BulkProgress) {
+    use crate::model::BulkStage;
+    let mut total = 0_u64;
+    let mut finished = 0_u64;
+    let mut failed = false;
+    for item in &batch.items {
+        if matches!(item.stage, BulkStage::Cancelled) { continue; }
+        total += 1;
+        failed |= matches!(item.stage, BulkStage::Failed { .. });
+        if matches!(item.stage, BulkStage::InGame | BulkStage::Done | BulkStage::Failed { .. }) { finished += 1; }
+    }
+    let (status, progress) = if batch.done && failed {
+        (ProgressBarStatus::Error, Some(100))
+    } else if batch.done || total == 0 {
+        (ProgressBarStatus::None, None)
+    } else {
+        (ProgressBarStatus::Normal, Some(finished * 100 / total))
+    };
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.set_progress_bar(ProgressBarState { status: Some(status), progress });
+    }
+}
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, Wry};
@@ -205,6 +229,13 @@ pub(crate) fn on_menu(app: &AppHandle, id: &str) {
             });
         }
         "kill-all" => kill_all(app),
+        "next-client" | "previous-client" => {
+            let backwards = id == "previous-client";
+            let app = app.clone();
+            tauri::async_runtime::spawn_blocking(move || {
+                crate::instances::client_windows::cycle(&app.state::<App>(), backwards);
+            });
+        }
         "tile" | "minimize-all" | "restore-all" => {
             let (app, id) = (app.clone(), id.to_owned());
             tauri::async_runtime::spawn(async move {
@@ -311,7 +342,7 @@ async fn launch(app: &AppHandle, id: i64) -> Result<()> {
                 return Ok(());
             }
             let _single = s.bulk.begin_single_launch()?;
-            commands::launch_tracked(app, &s, ids[0], fav.target, None, fav.options.fps_cap, true).await?;
+            commands::launch_tracked(app, &s, ids[0], fav.target, None, fav.options.fps_cap, true, Some(fav.id)).await?;
         }
         _ => {
             let delay_ms = s.db.settings()?.launch_delay_ms;
@@ -321,6 +352,7 @@ async fn launch(app: &AppHandle, id: i64) -> Result<()> {
                 delay_ms,
                 same_server: fav.options.same_server.unwrap_or(SameServer::PickFirst),
                 fps_cap: fav.options.fps_cap,
+                favourite_id: Some(fav.id),
             };
             crate::launcher::bulk::start(app.clone(), req)?;
         }

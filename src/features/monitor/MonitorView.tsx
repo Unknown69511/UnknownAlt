@@ -1,7 +1,8 @@
 import "./monitor.css";
 import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type ReactNode, type RefObject } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { asError, type AccountSummary, type ClientMetrics, type Instance } from "../../api";
+import { useQuery } from "@tanstack/react-query";
+import { api, asError, type AccountSummary, type ClientMetrics, type Instance } from "../../api";
 import { requestNavigation } from "../../app/navigation";
 import { useInstances, useMetrics } from "../../data";
 import { fmtNum, t, type Key } from "../../i18n";
@@ -349,6 +350,7 @@ function ClientTable({ running, byInst, hist, accounts, onLimits }: {
 export function MonitorView({ accounts }: { accounts: AccountSummary[] }) {
   const instances = useInstances();
   const metrics = useMetrics();
+  const appUsage = useQuery({ queryKey: ["appUsage"], queryFn: api.appUsage, refetchInterval: 5000, refetchIntervalInBackground: false });
   const running = (instances.data ?? []).filter(isRunning);
   const [hist, setHist] = useState<{ per: ReadonlyMap<string, Series>; totals: Series }>({ per: new Map(), totals: { cpu: [], mem: [] } });
   const [limitsFor, setLimitsFor] = useState<string | null>(null);
@@ -386,6 +388,12 @@ export function MonitorView({ accounts }: { accounts: AccountSummary[] }) {
         </AnimatePresence>
       </header>
 
+      <section className="panel p-3 flex flex-wrap items-center gap-3" aria-label={t("monitor.ownUsage")}>
+        <strong>{t("monitor.ownUsage")}</strong>
+        {appUsage.data ? <span className="text-fg-2">
+          {mb(appUsage.data.memoryMb)} · {t("monitor.ownCpu", { value: appUsage.data.cpuPct == null ? NONE : pct(appUsage.data.cpuPct) })} · {t("monitor.ownProcesses", { n: appUsage.data.processCount })}
+        </span> : <span className="text-fg-2">{t(appUsage.isPending ? "common.loading" : "monitor.ownUnavailable")}</span>}
+      </section>
       <AnimatePresence mode="wait" initial={false}>
         <motion.div
           key={view}

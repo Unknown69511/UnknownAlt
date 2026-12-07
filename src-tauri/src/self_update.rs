@@ -11,7 +11,7 @@ use std::sync::{Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
 use reqwest::Url;
-use reqwest::header::{ACCEPT, AUTHORIZATION, LOCATION};
+use reqwest::header::{ACCEPT, AUTHORIZATION, CACHE_CONTROL, LOCATION};
 use serde::Deserialize;
 use tauri::{AppHandle, Emitter, Manager};
 use windows::Win32::Security::Cryptography::{
@@ -39,6 +39,8 @@ const CURRENT: &str = env!("CARGO_PKG_VERSION");
 const APP_ID: &str = "com.unknownalt.desktop";
 const PLATFORM: &str = "windows-x86_64";
 const CHECK_EVERY: Duration = Duration::from_secs(60 * 60);
+const FIRST_RETRY: Duration = Duration::from_secs(90);
+const OFFER_LIFETIME: Duration = Duration::from_secs(120);
 const MAX_MANIFEST: u64 = 128_000;
 pub const MAX_INSTALLER: u64 = 200_000_000;
 const MAX_SIGNATURE: u64 = 4_096;
@@ -111,6 +113,7 @@ pub struct SelfUpdater {
     checking: AtomicBool,
     installing: AtomicBool,
     prepared: Mutex<Option<File>>,
+    offered: Mutex<Option<(Instant, Release)>>,
     auth: auth::Auth,
 }
 
@@ -131,6 +134,7 @@ impl SelfUpdater {
             checking: AtomicBool::new(false),
             installing: AtomicBool::new(false),
             prepared: Mutex::new(None),
+            offered: Mutex::new(None),
             auth: auth::Auth::default(),
         }
     }
@@ -149,6 +153,7 @@ pub async fn update_auth_poll(app: &AppHandle) -> Result<UpdateAuth> {
 }
 pub fn update_auth_disconnect(s: &App) -> Result<UpdateAuth> {
     let result=auth::disconnect(s)?;
+    lock(&s.self_update.offered).take();
     let mut status=lock(&s.self_update.status);
     status.available=None;status.state="idle".into();status.error=None;
     Ok(result)
@@ -295,7 +300,7 @@ fn allowed_redirect(url: &Url, c: &Channel) -> bool {
             if parts.len() != 6 || parts[0] != c.owner || parts[1] != c.repository
                 || parts[2] != "releases" || parts[3] != "download" { return false; }
             let Some(version) = parts[4].strip_prefix('v').filter(|v| version_key(v).is_some()) else { return false };
-            parts[5] == MANIFEST_FILE || parts[5] == SIGNATURE_FILE || parts[5] == installer_name(version)
+            parts[5] == MANIFEST_FILE || parts[5] == SIGNATURE_FILE || parts[5] == "SHA256SUMS.txt" || parts[5] == installer_name(version)
         }
         _ => false,
     }
@@ -348,8 +353,8 @@ struct ApiRelease {tag_name:String,draft:bool,prerelease:bool,assets:Vec<ApiAsse
 
 fn asset<'a>(release:&'a ApiRelease,name:&str,max:u64)->Result<&'a ApiAsset>{
     let mut found=release.assets.iter().filter(|a|a.name==name);
-    let item=found.next().ok_or_else(||invalid("The private release is incomplete. Wait for the publisher to finish uploading it."))?;
-    if found.next().is_some() || item.id==0 || !(1..=max).contains(&item.size){return Err(invalid("The private release asset metadata is invalid."));}
+    let item=found.next().ok_or_else(||invalid("The UnknownALT release is missing an update file. Try again after the release assets finish uploading."))?;
+    if found.next().is_some() || item.id==0 || !(1..=max).contains(&item.size){return Err(invalid("The UnknownALT release asset metadata is invalid."));}
     Ok(item)
 }
 
@@ -357,47 +362,78 @@ fn private_asset_redirect(url:&Url)->bool{
     clean_https(url) && matches!(url.host_str(),Some("objects.githubusercontent.com"|"release-assets.githubusercontent.com"))
 }
 
-/// Authentication is attached ONLY to the generated api.github.com URL. Redirects
-/// are followed manually without credentials; short-lived GitHub storage URLs are
-/// kept in memory and never written into the stage, logs, manifest or helper request.
-async fn asset_response(s:&App,c:&Channel,id:u64,timeout:Duration)->Result<reqwest::Response>{
-    if id==0{return Err(invalid("The private release asset ID is invalid."));}
-    let client=auth::client()?;
-    // Public mode never loads, refreshes or transmits a saved GitHub credential.
-    let mut request=client.get(format!("https://api.github.com/repos/{}/{}/releases/assets/{id}",c.owner,c.repository))
-        .header(ACCEPT,"application/octet-stream").header("X-GitHub-Api-Version","2022-11-28")
-        .timeout(timeout);
-    let token=if c.requires_auth(){Some(auth::authenticated_token(s,c).await?)}else{None};
-    if let Some(token)=&token{request=request.header(AUTHORIZATION,auth::authorization(token)?);}
-    let mut response=request.send().await.map_err(network)?;
-    if response.status().as_u16()==401{
-        if let Some(token)=&token{auth::expired_if_current(s,token);}
-        return Err(invalid("GitHub refused the update download. Try again."));
+/// The official public route serves release bytes without consuming GitHub's REST quota.
+async fn public_asset_response(c: &Channel, version: &str, name: &str, timeout: Duration) -> Result<reqwest::Response> {
+    let pinned = Url::parse(&c.installer_url(version, name)).map_err(|_| invalid("Invalid UnknownALT release asset URL."))?;
+    if !allowed_redirect(&pinned, c) {
+        return Err(invalid("The public update asset is outside the official release source."));
     }
-    for _ in 0..5{
-        if !response.status().is_redirection(){
-            if !response.status().is_success(){return Err(invalid("GitHub refused the update download. Try again later."));}
+    let client = auth::client()?;
+    let response = client.get(pinned.clone()).timeout(timeout).send().await.map_err(network)?;
+    follow_asset(&client, response, timeout, Some(&pinned)).await
+}
+
+/// Private asset credentials go only to api.github.com. Public builds never load them.
+async fn private_asset_response(s: &App, c: &Channel, id: u64, timeout: Duration) -> Result<reqwest::Response> {
+    if id == 0 { return Err(invalid("The private release asset ID is invalid.")); }
+    let client = auth::client()?;
+    let token = auth::authenticated_token(s, c).await?;
+    let response = client.get(format!("https://api.github.com/repos/{}/{}/releases/assets/{id}", c.owner, c.repository))
+        .header(ACCEPT, "application/octet-stream").header("X-GitHub-Api-Version", "2022-11-28")
+        .header(AUTHORIZATION, auth::authorization(&token)?)
+        .timeout(timeout).send().await.map_err(network)?;
+    if response.status().as_u16() == 401 {
+        auth::expired_if_current(s, &token);
+        return Err(invalid("GitHub refused the private update download. Sign in again and retry."));
+    }
+    follow_asset(&client, response, timeout, None).await
+}
+
+// Never forward an authorization header or accept redirects to a different repository or asset.
+async fn follow_asset(
+    client: &reqwest::Client, mut response: reqwest::Response, timeout: Duration, pinned: Option<&Url>,
+) -> Result<reqwest::Response> {
+    for hop in 0..=5 {
+        if !response.status().is_redirection() {
+            if !response.status().is_success() { return Err(invalid("GitHub could not serve an UnknownALT update file. Try again.")); }
+            crate::http::note(response.url());
             return Ok(response);
         }
-        let location=response.headers().get(LOCATION).and_then(|x|x.to_str().ok()).filter(|x|x.len()<=16384)
-            .ok_or_else(||invalid("GitHub returned an invalid private download redirect."))?;
-        let next=Url::parse(location).map_err(|_|invalid("GitHub returned an invalid private download URL."))?;
-        if !private_asset_redirect(&next){return Err(invalid("The private download redirect is outside GitHub's secure asset storage."));}
-        // This new request deliberately has no Authorization header.
-        response=client.get(next).timeout(timeout).send().await.map_err(network)?;
+        if hop == 5 { break; }
+        let location = response.headers().get(LOCATION).and_then(|value| value.to_str().ok()).filter(|value| value.len() <= 16_384)
+            .ok_or_else(|| invalid("GitHub returned an invalid update download redirect."))?;
+        let next = response.url().join(location).map_err(|_| invalid("GitHub returned an invalid update download URL."))?;
+        if !private_asset_redirect(&next) && pinned != Some(&next) {
+            return Err(invalid("The update download redirect is outside GitHub's secure release storage."));
+        }
+        response = client.get(next).timeout(timeout).send().await.map_err(network)?;
     }
-    Err(invalid("The private update download exceeded its redirect limit."))
+    Err(invalid("The UnknownALT update download exceeded its redirect limit."))
+}
+
+async fn release_asset(s: &App, c: &Channel, version: &str, name: &str, id: u64, timeout: Duration) -> Result<reqwest::Response> {
+    if c.requires_auth() {
+        private_asset_response(s, c, id, timeout).await
+    } else {
+        public_asset_response(c, version, name, timeout).await
+    }
 }
 
 async fn api_get(s:&App,c:&Channel,path:&str,max:u64)->Result<Option<zeroize::Zeroizing<Vec<u8>>>>{
     if c.requires_auth(){return auth::api_get(s,c,path,max).await;}
     // These routes are generated internally, never accepted from a manifest or IPC.
-    if !matches!(path,""|"releases/latest"){return Err(invalid("Invalid update metadata route."));}
+    if !matches!(path,""|"releases/latest") && path != format!("releases/tags/v{CURRENT}"){
+        return Err(invalid("Invalid update metadata route."));
+    }
     let suffix=if path.is_empty(){String::new()}else{format!("/{path}")};
     let response=auth::client()?.get(format!("https://api.github.com/repos/{}/{}{suffix}",c.owner,c.repository))
         .header(ACCEPT,"application/vnd.github+json").header("X-GitHub-Api-Version","2022-11-28")
-        .timeout(Duration::from_secs(30)).send().await.map_err(network)?;
-    if response.status().as_u16()==404 && path=="releases/latest"{return Ok(None);}
+        .header(CACHE_CONTROL, "no-cache").timeout(Duration::from_secs(20)).send().await.map_err(network)?;
+    crate::http::note(response.url());
+    if response.status().as_u16()==404 && path.starts_with("releases/"){return Ok(None);}
+    if response.status() == reqwest::StatusCode::TOO_MANY_REQUESTS || response.headers().get("x-ratelimit-remaining").is_some_and(|n| n == "0") && !response.status().is_success() {
+        return Err(invalid("GitHub has temporarily limited update checks. Automatic checks will retry later."));
+    }
     if !response.status().is_success(){return Err(invalid("The UnknownALT release source is unavailable. Try again later."));}
     Ok(Some(auth::bounded_response(response,max).await?))
 }
@@ -409,27 +445,66 @@ fn repository_matches(c:&Channel,private:bool,name:&str)->bool{
 async fn latest(s:&App,c: &Channel) -> Result<Option<Release>> {
     #[derive(Deserialize)]struct Repository{private:bool,full_name:String}
     let metadata=api_get(s,c,"",128_000).await?.ok_or_else(||invalid("The configured UnknownALT update repository is unavailable."))?;
-    let metadata:Repository=serde_json::from_slice(&metadata).map_err(|_|invalid("The private update repository returned invalid metadata."))?;
+    let metadata:Repository=serde_json::from_slice(&metadata).map_err(|_|invalid("The UnknownALT update repository returned invalid metadata."))?;
     if !repository_matches(c,metadata.private,&metadata.full_name){
         return Err(invalid("The update repository identity or visibility differs from this build's configuration."));
     }
     let Some(raw)=api_get(s,c,"releases/latest",1_000_000).await?else{return Ok(None)};
-    let release:ApiRelease=serde_json::from_slice(&raw).map_err(|_|invalid("The private release metadata is invalid."))?;
-    if release.draft||release.prerelease||release.assets.len()>128{return Err(invalid("The private release is not a valid stable update."));}
-    let tag=release.tag_name.strip_prefix('v').filter(|v|version_key(v).is_some()).ok_or_else(||invalid("The private release tag must be vX.Y.Z."))?;
+    let release:ApiRelease=serde_json::from_slice(&raw).map_err(|_|invalid("The UnknownALT release metadata is invalid."))?;
+    if release.draft||release.prerelease||release.assets.len()>128{return Err(invalid("The UnknownALT release is not a valid stable update."));}
+    let tag=release.tag_name.strip_prefix('v').filter(|v|version_key(v).is_some()).ok_or_else(||invalid("The UnknownALT release tag must be vX.Y.Z."))?;
     if newer(CURRENT, &release.tag_name).is_none() { return Ok(None); }
     let manifest_asset=asset(&release,MANIFEST_FILE,MAX_MANIFEST)?;
     let signature_asset=asset(&release,SIGNATURE_FILE,MAX_SIGNATURE)?;
-    let bytes=auth::bounded_response(asset_response(s,c,manifest_asset.id,Duration::from_secs(30)).await?,MAX_MANIFEST).await?;
-    let signature=auth::bounded_response(asset_response(s,c,signature_asset.id,Duration::from_secs(30)).await?,MAX_SIGNATURE).await?;
+    let bytes=auth::bounded_response(release_asset(s, c, tag, MANIFEST_FILE, manifest_asset.id, Duration::from_secs(20)).await?,MAX_MANIFEST).await?;
+    let signature=auth::bounded_response(release_asset(s, c, tag, SIGNATURE_FILE, signature_asset.id, Duration::from_secs(20)).await?,MAX_SIGNATURE).await?;
     let mut verified=verified_manifest(&bytes,&signature,c,CURRENT)?;
     if let Some(value)=&mut verified{
-        if value.version!=tag{return Err(invalid("The signed update version does not match its private release tag."));}
+        if value.version!=tag{return Err(invalid("The signed update version does not match its official release tag."));}
         let installer=asset(&release,&value.installer.file_name,MAX_INSTALLER)?;
-        if installer.size!=value.installer.size{return Err(invalid("The private installer size differs from its signed manifest."));}
+        if installer.size!=value.installer.size{return Err(invalid("The release installer size differs from its signed manifest."));}
         value.installer_asset_id=Some(installer.id);
     }
     Ok(verified)
+}
+
+#[tauri::command]
+pub async fn verify_this_copy(s: tauri::State<'_, App>) -> Result<bool> {
+    if version_key(CURRENT).is_none() || crate::store_package::active() {
+        return Err(invalid("Official executable checksums are available for published Windows EXE releases."));
+    }
+    let channel = Channel::parse(include_str!("../update-channel.json")).map_err(|e| invalid(&e))?
+        .ok_or_else(|| invalid("This build has no release source."))?;
+    if channel.requires_auth() {
+        return Err(invalid("Executable verification requires a public release for this copy."));
+    }
+    let raw = api_get(&s, &channel, &format!("releases/tags/v{CURRENT}"), 1_000_000)
+        .await?.ok_or_else(|| invalid("This build is not in the public release catalog."))?;
+    let release: ApiRelease = serde_json::from_slice(&raw).map_err(|_| invalid("Invalid release metadata."))?;
+    if release.draft || release.prerelease || release.tag_name != format!("v{CURRENT}") {
+        return Err(invalid("The public release does not match this copy."));
+    }
+    let id = asset(&release, "SHA256SUMS.txt", 16_384)?.id;
+    let file = auth::bounded_response(release_asset(&s, &channel, CURRENT, "SHA256SUMS.txt", id, Duration::from_secs(20)).await?, 16_384).await?;
+    let text = std::str::from_utf8(&file).map_err(|_| invalid("The release checksum file is invalid."))?;
+    let matches: Vec<&str> = text.lines().filter_map(executable_checksum).collect();
+    let [expected] = matches.as_slice() else {
+        return Err(invalid("This release does not list an unambiguous executable checksum."));
+    };
+    let expected = expected.to_ascii_lowercase();
+    blocking(move || -> Result<bool> {
+        let exe = std::env::current_exe()?;
+        let mut file = File::open(exe)?.take(200_000_001);
+        let mut bytes = Vec::new();
+        file.read_to_end(&mut bytes)?;
+        if bytes.len() > 200_000_000 { return Err(invalid("The application executable is unexpectedly large.")); }
+        Ok(hex(&digest(&bytes)?) == expected)
+    }).await
+}
+
+fn executable_checksum(line: &str) -> Option<&str> {
+    let (hash, name) = line.trim().split_once(char::is_whitespace)?;
+    (name.trim() == "UnknownALT.exe" && hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit())).then_some(hash)
 }
 
 pub fn status(s: &App) -> AppUpdate { lock(&s.self_update.status).clone() }
@@ -459,10 +534,16 @@ pub async fn check(app: &AppHandle) -> Result<AppUpdate> {
     if s.self_update.installing() { return Ok(status(&s)); }
     match result {
         Ok(release)=>{
-            publish(app,|u|{u.available=release.map(|r|r.version);u.state=if u.available.is_some(){"available"}else{"idle"}.into();u.downloaded=0;u.total=None;u.error=None;});
+            let version = release.as_ref().map(|r| r.version.clone());
+            *lock(&s.self_update.offered) = release.map(|r| (Instant::now(), r));
+            publish(app,|u|{u.available=version;u.state=if u.available.is_some(){"available"}else{"idle"}.into();u.downloaded=0;u.total=None;u.error=None;});
             Ok(status(&s))
         }
-        Err(e)=>{publish(app,|u|{u.state="error".into();u.error=Some(e.message());});Err(e)}
+        Err(e)=>{
+            lock(&s.self_update.offered).take();
+            publish(app,|u|{u.state="error".into();u.error=Some(e.message());});
+            Err(e)
+        }
     }
 }
 
@@ -476,7 +557,18 @@ pub fn switched(app: &AppHandle,_on: bool) {
 pub fn spawn(app: AppHandle) {
     if crate::store_package::active() { return; }
     tauri::async_runtime::spawn(async move {
-        loop { let _=check(&app).await; tokio::time::sleep(CHECK_EVERY).await; }
+        let mut retry = FIRST_RETRY;
+        loop {
+            let delay = if check(&app).await.is_err() {
+                let delay = retry;
+                retry = (retry * 2).min(CHECK_EVERY);
+                delay
+            } else {
+                retry = FIRST_RETRY;
+                CHECK_EVERY
+            };
+            tokio::time::sleep(delay).await;
+        }
     });
 }
 
@@ -489,8 +581,8 @@ fn idle(s: &App) -> Result<()> {
 
 async fn download(app: &AppHandle,release: &Release,path: &Path,progress: &crate::update_progress::Progress) -> Result<File> {
     let s=app.state::<App>();
-    let asset=release.installer_asset_id.ok_or_else(||invalid("The verified private installer asset is missing."))?;
-    let mut response=asset_response(&s,&release.config,asset,Duration::from_secs(600)).await?;
+    let asset = release.installer_asset_id.ok_or_else(|| invalid("The verified installer asset is missing."))?;
+    let mut response = release_asset(&s, &release.config, &release.version, &release.installer.file_name, asset, Duration::from_secs(600)).await?;
     if !response.status().is_success() { return Err(invalid(format!("The UnknownALT installer download returned HTTP {}.",response.status().as_u16()))); }
     if response.content_length().is_some_and(|n|n!=release.installer.size) { return Err(invalid("The UnknownALT installer size differs from its signed manifest.")); }
     let mut file=File::create_new(path)?;
@@ -543,10 +635,11 @@ pub async fn install(app: &AppHandle) -> Result<()> {
     let s=app.state::<App>();
     s.self_update.installing.compare_exchange(false,true,Ordering::SeqCst,Ordering::SeqCst)
         .map_err(|_|invalid("UnknownALT is already preparing an update."))?;
+    publish(app, |u| { u.state = "preparing".into(); u.downloaded = 0; u.total = None; u.error = None; });
     let result=run_install(app,&s).await;
     if let Err(e)=&result {
         s.self_update.installing.store(false,Ordering::SeqCst);
-        publish(app,|u|{u.state="error".into();u.error=Some(e.message());});
+        publish(app,|u|{u.state="error".into();u.downloaded=0;u.total=None;u.error=Some(e.message());});
         log::warn!("UnknownALT update was not applied: {}",e.message());
     }
     result
@@ -558,7 +651,11 @@ async fn run_install(app: &AppHandle,s: &App) -> Result<()> {
     let stage=TempDir(blocking(crate::update_handoff::new_stage).await?);
     let stage_for_window=stage.0.clone();
     let progress=blocking(move || crate::update_progress::Progress::start(&stage_for_window)).await?;
-    let release=latest(s,&c).await?.ok_or_else(||invalid("UnknownALT is already up to date."))?;
+    let offer = lock(&s.self_update.offered).take().filter(|(checked, _)| checked.elapsed() < OFFER_LIFETIME);
+    let release = match offer {
+        Some((_, release)) => release,
+        None => latest(s, &c).await?.ok_or_else(|| invalid("UnknownALT is already up to date."))?,
+    };
     publish(app,|u|{u.available=Some(release.version.clone());u.state="downloading".into();u.downloaded=0;u.total=Some(release.installer.size);u.error=None;});
     progress.set("downloading",0,release.installer.size);
     for (name,bytes) in [(MANIFEST_FILE,release.manifest.as_slice()),(SIGNATURE_FILE,release.signature.as_slice())] {

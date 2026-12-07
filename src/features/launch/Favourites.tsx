@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useReducer, useRef, useState, type CSSProperties, type FormEvent, type RefObject } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, asError, type AccountSummary, type Favourite, type LaunchTarget, type SameServer } from "../../api";
+import type { AltLaunchPreset } from "../../bindings/AltLaunchPreset";
 import type { FavouriteOptions } from "../../bindings/FavouriteOptions";
 import { groupColor, qk, useFavourites, useGame, useGroups } from "../../data";
 import { t, tx, type Key } from "../../i18n";
@@ -14,6 +15,7 @@ import { Collapse, riseIn, useFlip, useFreshItems } from "../../ui/motion";
 import { MenuItem, MenuSeparator, Popover } from "../../ui/Popover";
 import { RANGES } from "../../ui/ranges";
 import { friendly, toast, toastError } from "../../ui/Toast";
+import { removeWithUndo } from "../../ui/undoRemoval";
 import { reordered } from "../dashboard/homeLayout";
 import { useGridDrag } from "../dashboard/useGridDrag";
 import { AccountPicker } from "./AccountPicker";
@@ -62,12 +64,11 @@ export function FavouritesRow({ accounts, active, onPick }: {
 
   const remove = useMutation({
     mutationFn: (f: Favourite) => api.favouriteRemove(f.id),
+    meta: { quiet: true },
     onSuccess: (_, f) => {
-      removed.current = true;
       qc.setQueryData<Favourite[]>(qk.favourites, (l) => l?.filter((x) => x.id !== f.id));
-      toast(t("launch.fav.deleted", { name: f.name }));
+
     },
-    onSettled: () => setDeleting(null),
   });
   // Drawn in the new order now, not when the query next tells React: the glide needs this render, and
   // Alt and the arrows give the moved one its focus back on the next frame.
@@ -183,7 +184,13 @@ export function FavouritesRow({ accounts, active, onPick }: {
       <ConfirmDialog
         open={!!deleting}
         onClose={() => !remove.isPending && setDeleting(null)}
-        onConfirm={() => deleting && remove.mutate(deleting)}
+        onConfirm={() => {
+          if (!deleting) return;
+          const favourite = deleting;
+          removed.current = true;
+          setDeleting(null);
+          removeWithUndo("favourites", [favourite.id], t("launch.fav.deleted", { name: favourite.name }), () => remove.mutateAsync(favourite));
+        }}
         busy={remove.isPending}
         title={t("launch.fav.deleteTitle")}
         text={tx("launch.fav.deleteText", { name: <span className="text-fg font-medium">{deleting?.name}</span> })}
@@ -227,6 +234,8 @@ export function FavouriteDialog({ open, onClose, accounts, initial, resolve, onS
   // How it launches: "" is as a favourite always did (no particular way), 0 no cap of its own.
   const [servers, setServers] = useState<SameServer | "">("");
   const [fps, setFps] = useState(0);
+  const [preset, setPreset] = useState<AltLaunchPreset | "">("");
+  const [forGame, setForGame] = useState(false);
   const [hotkey, setHotkey] = useState("");
   const [nameError, setNameError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -240,6 +249,8 @@ export function FavouriteDialog({ open, onClose, accounts, initial, resolve, onS
     setTray(initial.inTray);
     setServers(initial.options?.sameServer ?? "");
     setFps(initial.options?.fpsCap ?? 0);
+    setPreset(initial.options?.launchPreset ?? "");
+    setForGame(!!initial.options?.usePresetForGame);
     setHotkey(initial.options?.hotkey ?? "");
     setNameError(null);
     setError(null);
@@ -256,7 +267,8 @@ export function FavouriteDialog({ open, onClose, accounts, initial, resolve, onS
       const target = await resolve();
       const accountIds = accounts.filter((a) => ids.includes(a.id)).map((a) => a.id);
       // A group deleted since isn't kept.
-      const options: FavouriteOptions = { groupIds: groupIds.filter((id) => groups.some((g) => g.id === id)), hotkey: hotkey.trim(), sameServer: servers || null, fpsCap: fps || null };
+      const options: FavouriteOptions = { groupIds: groupIds.filter((id) => groups.some((g) => g.id === id)), hotkey: hotkey.trim(), sameServer: servers || null, fpsCap: fps || null,
+        launchPreset: preset || undefined, usePresetForGame: !!preset && forGame && target.kind === "place" && target.launchData === null };
       const f = await api.favouriteSave({ id: initial.id, name: n, target, accountIds, inTray: tray, options });
       qc.invalidateQueries({ queryKey: qk.favourites });
       toast(initial.id ? t("launch.fav.saved", { name: f.name }) : t("launch.fav.added", { name: f.name }));
@@ -321,6 +333,20 @@ export function FavouriteDialog({ open, onClose, accounts, initial, resolve, onS
               ]}
             />
           </label>
+          <label className="flex flex-wrap items-center justify-between gap-3">
+            <span>{t("launch.fav.performance")}</span>
+            <Select value={preset} onChange={(value) => setPreset(value as AltLaunchPreset | "")} options={[
+              { value: "", label: t("common.default") },
+              { value: "ultraAlts", label: t("performance.preset.ultraAlts") },
+              { value: "maxAlts", label: t("performance.preset.maxAlts") },
+              { value: "balanced", label: t("performance.preset.balanced") },
+              { value: "robloxDefaults", label: t("performance.preset.defaults") },
+            ]} />
+          </label>
+          {!!preset && <div className="flex flex-wrap items-center justify-between gap-3">
+            <span aria-hidden="true">{t("launch.fav.performanceForGame")}</span>
+            <Switch label={t("launch.fav.performanceForGame")} checked={forGame} onChange={setForGame} />
+          </div>}
           <div className="flex items-center justify-between gap-3">
             <span aria-hidden="true">{t("settings.fpsCap")}</span>
             <OffOrNumberField label={t("settings.fpsCap")} value={fps} range={RANGES.fpsCap} unit={t("accounts.detail.fpsUnit")} short="FPS" onCommit={setFps} />

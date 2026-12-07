@@ -7,14 +7,15 @@ import { t } from "../i18n";
  * (`islandSlot` receives the element it is portalled into), the tools, and Windows' caption keys.
  * Empty space drags the window and a double click maximizes. Left to right in every language: the
  * window keys stay where Windows has them. */
-export function TitleBar({ start, tools, islandSlot }: { start: ReactNode; tools: ReactNode; islandSlot: (el: HTMLDivElement | null) => void }) {
+export function TitleBar({ start, tools, islandSlot, focused }: { focused: boolean; start: ReactNode; tools: ReactNode; islandSlot: (el: HTMLDivElement | null) => void }) {
   const win = useMemo(() => getCurrentWindow(), []);
   const [maximized, setMaximized] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
 
   useEffect(() => {
     // Resize fires every frame of a drag or the start-up grow: ask once it settles.
     let timer = 0;
-    const ask = () => void win.isMaximized().then(setMaximized, () => {});
+    const ask = () => void Promise.all([win.isMaximized(), win.isFullscreen()]).then(([max, full]) => { setMaximized(max); setFullscreen(full); }, () => {});
     const sync = () => {
       clearTimeout(timer);
       timer = window.setTimeout(ask, 100);
@@ -27,7 +28,8 @@ export function TitleBar({ start, tools, islandSlot }: { start: ReactNode; tools
     };
   }, [win]);
 
-  return (
+  return <>
+    {!maximized && !fullscreen && <div className="window-edge" data-focused={focused || undefined} aria-hidden="true" />}
     <header className="titlebar" dir="ltr" data-tauri-drag-region="deep">
       <div className="titlebar-start">{start}</div>
       <div className="titlebar-center" ref={islandSlot} />
@@ -44,5 +46,5 @@ export function TitleBar({ start, tools, islandSlot }: { start: ReactNode; tools
         </button>
       </div>
     </header>
-  );
+  </>;
 }

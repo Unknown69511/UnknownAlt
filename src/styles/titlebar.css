@@ -2,6 +2,17 @@
    Empty space drags the window (data-tauri-drag-region="deep"); the island and every popover in the
    header opt out. Left to right in every language: the window keys stay where Windows has them. */
 @layer components {
+  .window-edge {
+    position: fixed;
+    inset: 0;
+    z-index: 99;
+    pointer-events: none;
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 10%, transparent);
+    transition: box-shadow var(--dur-fast) var(--ease-out);
+  }
+  .window-edge[data-focused] {
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 58%, transparent);
+  }
   .titlebar {
     position: relative;
     z-index: 30;

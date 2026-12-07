@@ -111,7 +111,7 @@ pub fn list_at(root: &Path) -> Result<Vec<AutomaticBackup>> {
         if info.id != id
             || !matches!(
                 info.reason.as_str(),
-                "before-update" | "manual" | "before-repair"
+                "before-update" | "manual" | "before-repair" | "scheduled"
             )
         {
             continue;
@@ -145,7 +145,7 @@ fn remove_snapshot(root: &Path, id: &str) -> Result<()> {
 }
 pub fn create_at(db: &Db, root: &Path, reason: &str) -> Result<AutomaticBackup> {
     let _writer = WRITER.lock().unwrap_or_else(|e| e.into_inner());
-    if !matches!(reason, "before-update" | "manual" | "before-repair") {
+    if !matches!(reason, "before-update" | "manual" | "before-repair" | "scheduled") {
         return Err(invalid());
     }
     no_links(root)?;
@@ -212,9 +212,37 @@ pub async fn automatic_backups_list() -> Result<Vec<AutomaticBackup>> {
 #[tauri::command]
 pub async fn automatic_backup_now(app: tauri::AppHandle) -> Result<AutomaticBackup> {
     use tauri::Manager;
-    crate::launcher::update::blocking(move || create_at(&app.state::<App>().db, &root()?, "manual"))
-        .await
+    crate::launcher::update::blocking(move || {
+        let state = app.state::<App>();
+        let snapshot = create_at(&state.db, &root()?, "manual")?;
+        crate::activity::record(&state.db, crate::activity::Kind::BackupSaved, None, None);
+        Ok(snapshot)
+    }).await
 }
+pub fn due(db: &Db, hours: u32) -> Result<()> {
+    if !matches!(hours, 24 | 168) { return Ok(()); }
+    let root = root()?;
+    let elapsed = i64::from(hours) * 3_600_000;
+    let now = crate::commands::now_ms();
+    if list_at(&root)?.first().is_some_and(|b| now.saturating_sub(b.created_at) < elapsed) { return Ok(()); }
+    create_at(db, &root, "scheduled")?;
+    crate::activity::record(db, crate::activity::Kind::BackupSaved, None, None);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn automatic_backups_verify() -> Result<AutomaticBackup> {
+    crate::launcher::update::blocking(|| {
+        let root = root()?;
+        let backup = list_at(&root)?.into_iter().next()
+            .ok_or_else(|| AppError::Invalid("There is no encrypted backup to verify.".into()))?;
+        let file = root.join(&backup.id).join(crate::DB_FILE);
+        no_links(&file)?;
+        Db::verify_snapshot(&file)?;
+        Ok(backup)
+    }).await
+}
+
 #[tauri::command]
 pub async fn automatic_backups_open(app: tauri::AppHandle) -> Result<()> {
     use tauri_plugin_opener::OpenerExt;

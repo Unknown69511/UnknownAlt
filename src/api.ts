@@ -185,6 +185,16 @@ export const api = {
   accountsImportRam: (path: string) => invoke<ImportReport>("accounts_import_ram", { path }),
   /** Roblox's sign-in window, resolving once the cookie is captured; `fill` goes into its form (a bulk `user:pass` line), never stored. */
   accountAddLogin: (fill?: { username: string; password: string }) => invoke<AccountSummary>("account_add_login", { username: fill?.username, password: fill?.password }),
+  accountReauthenticate: (id: number) => invoke<AccountSummary>("account_reauthenticate", { id }),
+  automaticBackupsVerify: () => invoke<import("./bindings/AutomaticBackup").AutomaticBackup>("automatic_backups_verify"),
+  instanceBulkAction: (ids: string[], action: "restore" | "minimize" | "hold" | "giveBack" | "close") =>
+    invoke<void>("instance_bulk_action", { ids, action }),
+  appUsage: () => invoke<{ memoryMb: number; cpuPct: number | null; processCount: number } | null>("app_usage"),
+  verifyThisCopy: () => invoke<boolean>("verify_this_copy"),
+  externalHosts: () => invoke<{ host: string; requests: number; lastAt: number }[]>("external_hosts"),
+  exportPreferences: (path: string) => invoke<void>("export_preferences", { path }),
+  activityList: () => invoke<import("./bindings/ActivityEntry").ActivityEntry[]>("activity_list"),
+  activityExport: (path: string, accountId: number | null, kind: string | null) => invoke<void>("activity_export", { path, accountId, kind }),
   /** Closes the open sign-in window: its accountAddLogin fails "cancelled". */
   accountLoginCancel: () => invoke<void>("account_login_cancel"),
   accountUpdate: (id: number, patch: AccountPatch) => invoke<AccountSummary>("account_update", { id, patch }),
@@ -202,6 +212,7 @@ export const api = {
 
   /** Cached for settings.cacheMinutes unless refresh. Parts Roblox didn't answer are null and named in `unavailable`. */
   accountInfo: (id: number, refresh = false) => invoke<AccountInfo>("account_info", { id, refresh }),
+  accountModeration: (id: number) => invoke<"warning" | "ban" | null>("account_moderation_check", { id }),
   /** The account's limiteds as last counted (null: never); `refresh` counts them now (slow). */
   accountValue: (id: number, refresh = false) => invoke<AccountValue | null>("account_value", { id, refresh }),
   /** Avatar URLs for all accounts (cached 6 h); accounts without one are missing from the list. */
@@ -227,11 +238,12 @@ export const api = {
   modsReorder: (ids: string[]) => invoke<void>("mods_reorder", { ids }),
   /** The game or server of the `unknownalt://` link UnknownAlt was last opened with, once. */
   takePendingLink: () => invoke<LaunchTarget | null>("take_pending_link"),
+  takeShortcutPage: () => invoke<"dashboard" | "launch" | "mainAccount" | "settings" | null>("take_shortcut_page"),
   /** A Roblox username (current or previous) to its user. */
   userLookup: (name: string) => invoke<UserRef>("user_lookup", { name }),
   /** Starts the Roblox client as this account. `fpsCap`: this launch's own, instead of the account's and the default; 0 or none: those. */
-  launch: (accountId: number, target: LaunchTarget, fpsCap?: number | null) =>
-    invoke<LaunchInfo>("launch", { accountId, target, fpsCap: fpsCap || null }),
+  launch: (accountId: number, target: LaunchTarget, fpsCap?: number | null, favouriteId?: number | null) =>
+    invoke<LaunchInfo>("launch", { accountId, target, fpsCap: fpsCap || null, favouriteId: favouriteId ?? null }),
   favouritesList: () => invoke<Favourite[]>("favourites_list"),
   favouriteSave: (input: FavouriteInput) => invoke<Favourite>("favourite_save", { input }),
   favouriteRemove: (id: number) => invoke<void>("favourite_remove", { id }),
@@ -240,6 +252,8 @@ export const api = {
   joinCandidates: (accountId: number, friendsOnly = false) => invoke<JoinCandidate[]>("join_candidates", { accountId, friendsOnly }),
 
   instancesList: () => invoke<Instance[]>("instances_list"),
+  clientActionDeadlines: () => invoke<[string, number | null, number | null][]>("client_action_deadlines"),
+  windowsPerformanceCheck: () => invoke<[boolean | null, boolean | null, number | null, number | null]>("windows_performance_check"),
   /** Graceful unless `force`; not counted as an unexpected exit. */
   instanceClose: (id: string, force: boolean) => invoke<void>("instance_close", { id, force }),
   /** Browse: www.roblox.com/`path` as the account, at `rect` (the main window's CSS pixels). */
@@ -375,6 +389,7 @@ export const api = {
   robloxClient: () => invoke<RobloxClient>("roblox_client"),
   /** Downloads Roblox's installer, checks it is signed by Roblox Corporation, runs it; progress on onRobloxInstall. */
   robloxInstall: () => invoke<RobloxClient>("roblox_install"),
+  robloxUpdateAndReopenAlts: () => invoke<[RobloxClient, number, number]>("roblox_update_and_reopen_alts"),
   /** Roblox, the bootstrappers installed and UnknownAlt: who can open Roblox's links, and who does. */
   robloxLaunchers: () => invoke<RobloxLauncher[]>("roblox_launchers"),
   /** Makes one of `robloxLaunchers` open Roblox's links (UnknownAlt launches through it); the list again. */

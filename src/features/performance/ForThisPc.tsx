@@ -11,6 +11,7 @@ import { announce } from "../../ui/a11y";
 import { Button } from "../../ui/Button";
 import { NumberField } from "../../ui/controls";
 import { Collapse, Morph, riseIn, Swap } from "../../ui/motion";
+import { readStored, writeStored } from "../../ui/stored";
 import { StatusPill, type Tone } from "../../ui/Status";
 import { useJumpTarget } from "../settings/jump";
 import { errorText } from "../settings/kit/rowError";
@@ -66,7 +67,17 @@ const suggestedOn = (s: Settings) => JSON.stringify([...KEYS, "windowLayout"].ma
 
 // Module-level so leaving the page mid-run neither loses the result nor hides the run still going.
 let run: { started: number; done: Promise<void> } | null = null;
-let last: { result: Benchmark; on: string } | null = null;
+type LastBenchmark = { result: Benchmark; on: string; measuredAt: number };
+const MEASUREMENT = "UnknownALT.performanceMeasurement.v1";
+function loadMeasurement(): LastBenchmark | null {
+  try {
+    const saved = JSON.parse(readStored(MEASUREMENT) ?? "null") as LastBenchmark | null;
+    if (!saved || typeof saved.on !== "string" || !Number.isFinite(saved.measuredAt) ||
+        !Number.isFinite(saved.result?.bench?.ramMb) || !Array.isArray(saved.result?.advice?.suggestions)) return null;
+    return saved;
+  } catch { return null; }
+}
+let last = loadMeasurement();
 let failure: string | null = null;
 
 /** Applying the measurement's own suggestions doesn't make it stale. */
@@ -125,7 +136,10 @@ export function ForThisPc({ settings, previewFps, onReview }: { settings: Settin
       started: Date.now(),
       done: api
         .performanceBenchmark(n)
-        .then((result) => void (last = { result, on }), (e) => void (failure = errorText(e)))
+        .then((result) => {
+          last = { result, on, measuredAt: Date.now() };
+          writeStored(MEASUREMENT, JSON.stringify(last));
+        }, (e) => void (failure = errorText(e)))
         .finally(() => void (run = null)),
     };
     setOff(new Set());

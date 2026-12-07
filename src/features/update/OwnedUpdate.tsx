@@ -6,7 +6,7 @@ import { t } from "../../i18n";
 import { Icon } from "../../ui/Icon";
 import { toast } from "../../ui/Toast";
 
-const active = (state: AppUpdate["state"] | undefined) => state === "downloading" || state === "verifying" || state === "installing";
+const active = (state: AppUpdate["state"] | undefined) => state === "preparing" || state === "downloading" || state === "verifying" || state === "installing";
 
 /** Native code owns checks, downloads and trust decisions. This hook only observes state and
  * asks it to install; a failed check never blocks accounts or the rest of the interface. */
@@ -29,7 +29,10 @@ export function useOwnedUpdate() {
     let stopped = false;
     let unlisten: (() => void) | undefined;
     events.onAppUpdate((state) => {
-      if (!stopped) qc.setQueryData(qk.appUpdate, state);
+      if (!stopped) {
+        void qc.cancelQueries({ queryKey: qk.appUpdate, exact: true }, { revert: false });
+        qc.setQueryData(qk.appUpdate, state);
+      }
     }).then((un) => {
       if (stopped) return un();
       unlisten = un;
@@ -56,7 +59,7 @@ export function useOwnedUpdate() {
     setStarting(true);
     setFailed(false);
     try {
-      let next = await api.selfUpdateCheck();
+      let next = status?.state === "available" ? status : await api.selfUpdateCheck();
       // The native checker coalesces overlapping startup/hourly/manual checks.
       // Wait for that real result rather than treating "checking" as no update.
       const deadline = Date.now() + 180_000;
@@ -102,10 +105,12 @@ export function OwnedUpdateButton({ update }: { update: OwnedUpdateControl }) {
   const detail = status?.state === "downloading" ? t("updates.downloading", { progress })
     : status?.state === "verifying" ? t("updates.verifying")
     : status?.state === "installing" ? t("updates.installing")
+    : status?.state === "preparing" ? t("updates.preparing")
     : checking ? t("settings.checking")
     : failed || status?.state === "error" ? t("updates.retry")
     : version ? t("updates.available", { version }) : t("updates.checkNow");
   const tooltip = status?.error && !busy ? `${detail} · ${status.error}` : detail;
+  const action = t(!busy && (failed || status?.state === "error") ? "updates.retry" : "updates.action");
 
   return (
     <>
@@ -113,14 +118,14 @@ export function OwnedUpdateButton({ update }: { update: OwnedUpdateControl }) {
         type="button"
         className="wc"
         style={{ width: "auto", minWidth: "var(--h-md)", display: "inline-flex", alignItems: "center", justifyContent: "center", paddingInline: 9, gap: 6, fontSize: 12, fontWeight: 600 }}
-        aria-label={t("updates.action")}
+        aria-label={action}
         aria-busy={busy || undefined}
         data-tip={tooltip}
         disabled={busy}
         onClick={update.start}
       >
         <Icon name={busy ? "refresh" : failed || status?.state === "error" ? "alert" : "download"} className={busy ? "spin" : undefined} size={16} />
-        <span>{t("updates.action")}</span>
+        <span>{action}</span>
       </button>
       <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">{detail}</span>
     </>

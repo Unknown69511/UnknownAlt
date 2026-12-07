@@ -10,6 +10,7 @@ import { Meter } from "../../ui/Meter";
 import { Morph, Num, SPRING, Swap, TWEEN } from "../../ui/motion";
 import { StatusPill, type Tone } from "../../ui/Status";
 import { toastError } from "../../ui/Toast";
+import { disconnectExplanation } from "../crashes/reasons";
 import { accountName, Avatar, MainBadge } from "../accounts/shared";
 import { launchOne, useLaunchStep } from "../launch/launchQueue";
 import { STATE_TONE, STATES, uptime } from "../launch/Running";
@@ -159,7 +160,7 @@ function SizeHandle({ name, detailed, tab, onSize, onSizing }: { name: string; d
  * when something needs a look, and with `detailed` who, where, how long, what differs from the
  * defaults, what it uses and its keys; compact cards show their keys on hover or focus. The card is
  * one Tab stop: what is inside takes the Tab key only while the focus is in the card. */
-export function ClientCard({ inst: i, account: a, detailed, width, menuOpen, onSize, onSizing, grip, onMenu, closing, afkOn, defaultFps, fps, now }: {
+export function ClientCard({ inst: i, account: a, detailed, width, menuOpen, onSize, onSizing, grip, onMenu, closing, afkOn, defaultFps, fps, now, selection, closeAt = 0, restartAt = 0 }: {
   inst: Instance;
   account: AccountSummary | undefined;
   detailed: boolean;
@@ -176,6 +177,9 @@ export function ClientCard({ inst: i, account: a, detailed, width, menuOpen, onS
   defaultFps: number;
   fps: PreviewFps;
   now: number;
+  selection?: { selected: boolean; toggle: () => void };
+  closeAt?: number;
+  restartAt?: number;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   // A pill or the open menu is over the picture (set below, once they are known).
@@ -296,6 +300,8 @@ export function ClientCard({ inst: i, account: a, detailed, width, menuOpen, onS
       {detailed ? (
         <div className="home-info">
           <div className="flex items-center gap-2.5 min-w-0">
+            {selection && <input type="checkbox" className="cb" checked={selection.selected} onChange={selection.toggle}
+              aria-label={t("clients.select", { name })} />}
             {a && <Avatar account={a} size={32} />}
             <div className="flex-1 min-w-0 flex flex-col">
               <span className="flex items-center gap-2 min-w-0"><span className="font-medium truncate">{name}</span>{a?.main && <MainBadge />}</span>
@@ -305,7 +311,7 @@ export function ClientCard({ inst: i, account: a, detailed, width, menuOpen, onS
               </span>
             </div>
           </div>
-          {i.note && !rejoining && <p className="alert text-[13px]">{i.note}</p>}
+          {i.note && !rejoining && <p className="alert text-[13px]" title={i.note}>{disconnectExplanation(i.note) ?? i.note}</p>}
           {tags.length > 0 && (
             <div className="flex flex-wrap gap-1">
               {/* A tip is also there for the keyboard (focus shows it) and screen readers. */}
@@ -338,10 +344,19 @@ export function ClientCard({ inst: i, account: a, detailed, width, menuOpen, onS
         </div>
       ) : (
         <div className="flex flex-col gap-0.5 min-w-0 ps-1 pe-5 pb-0.5">
-          <span className="flex items-center gap-2 min-w-0"><span className="font-medium truncate text-[13px]">{a?.username ?? name}</span>{a?.main && <MainBadge />}</span>
+          <span className="flex items-center gap-2 min-w-0">
+            {selection && <input type="checkbox" className="cb" checked={selection.selected} onChange={selection.toggle}
+              aria-label={t("clients.select", { name })} />}
+            <span className="font-medium truncate text-[13px]">{name}</span>{a?.main && <MainBadge />}</span>
           {i.note && !rejoining && <span className="alert text-[12px]">{i.note}</span>}
         </div>
       )}
+      {Number.isFinite(closeAt) && !i.held && closeAt > now && <span className="text-xs text-fg-2 ms-2">
+        {t("clients.closesIn", { n: Math.max(1, Math.ceil((closeAt - now) / 60_000)) })}
+      </span>}
+      {!i.held && restartAt > now && (closeAt === 0 || restartAt < closeAt) && <span className="text-xs text-fg-2 ms-2">
+        {t("clients.restartsIn", { n: Math.max(1, Math.ceil((restartAt - now) / 60_000)) })}
+      </span>}
       <SizeHandle name={name} detailed={detailed} tab={tab} onSize={onSize} onSizing={onSizing} />
     </div>
   );

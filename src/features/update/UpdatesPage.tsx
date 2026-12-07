@@ -4,7 +4,8 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { api, type Bulletin, type Bulletins, type BulletinSource } from "../../api";
 import { readStored, writeStored } from "../../ui/stored";
 import { toastError } from "../../ui/Toast";
-import { useOwnedUpdate } from "./OwnedUpdate";
+import type { OwnedUpdateControl } from "./OwnedUpdate";
+import { t } from "../../i18n";
 import { Announcement } from "./Announcement";
 import { useMainGaming } from "../accounts/mainPlayActivity";
 import { notify } from "../notifications/store";
@@ -57,7 +58,7 @@ export function useAnnouncementFeed(enabled = true) {
     staleTime: refreshEvery, refetchInterval: gaming ? false : refreshEvery, refetchIntervalInBackground: !gaming, retry: false });
 }
 
-export function UpdatesPage({ packageVersion, openedBulletin }: { packageVersion?: string; openedBulletin?: string }) {
+export function UpdatesPage({ packageVersion, openedBulletin, update }: { packageVersion?: string; openedBulletin?: string; update?: OwnedUpdateControl }) {
   const feed = useAnnouncementFeed();
   const [source, filter] = useState<BulletinSource | "all">("all");
   const [unreadOnly, setUnreadOnly] = useState(false);
@@ -84,7 +85,7 @@ export function UpdatesPage({ packageVersion, openedBulletin }: { packageVersion
   };
   return <main className="flex-1 min-h-0 overflow-auto p-4 flex flex-col gap-3">
     <h1 className="text-xl font-semibold">Updates</h1>
-    {packageVersion ? <p>Installed {packageVersion} · Install new builds from the official UnknownALT release page.</p> : <InstallPanel />}
+    {packageVersion ? <p>Installed {packageVersion} · Install new builds from the official UnknownALT release page.</p> : update && <InstallPanel update={update} />}
     <div className="flex flex-wrap gap-2" role="group" aria-label="Announcement categories">
       {categories.map((id) => {
         const unread = (feed.data?.items ?? []).filter((item) => (id === "all" || item.source === id) && !read.includes(item.id)).length;
@@ -125,17 +126,16 @@ export function UpdatesPage({ packageVersion, openedBulletin }: { packageVersion
   </main>;
 }
 
-function InstallPanel() {
-  const update = useOwnedUpdate();
+function InstallPanel({ update }: { update: OwnedUpdateControl }) {
   const status = update.status;
   const label = status?.state === "installing" ? "Installing…" : status?.state === "verifying" ? "Verifying…" :
-    status?.state === "downloading" ? "Downloading…" : update.checking ? "Checking…" :
+    status?.state === "downloading" ? t("updates.downloading", { progress: "" }) : status?.state === "preparing" ? t("updates.preparing") : update.checking ? t("settings.checking") :
     status?.available ? `Version ${status.available} is available` : "Check for a signed UnknownALT update";
   if (status?.configured === false) return <p role="status">{status.error ?? "Updates are unavailable for this package."}</p>;
   return <section className="panel p-3 flex items-center flex-wrap gap-3">
     <p role="status">Installed {status?.current ?? "—"} · {label}</p>
     {status?.state === "downloading" && <progress aria-label="Download progress" value={status.total ? status.downloaded : undefined} max={status.total ?? undefined} />}
-    <button className="btn btn-primary" disabled={update.busy} onClick={update.start}>{status?.available ? "Install update" : "Check for updates"}</button>
+    <button className="btn btn-primary" disabled={update.busy} onClick={update.start}>{!update.busy && (update.failed || status?.state === "error") ? t("updates.retry") : status?.available ? t("updates.action") : t("updates.checkNow")}</button>
     {status?.error && <p role="status">{status.error}</p>}
   </section>;
 }

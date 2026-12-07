@@ -14,6 +14,7 @@ pub mod backup;
 mod dpapi;
 mod hello;
 pub mod master;
+pub mod throttle;
 
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};

@@ -113,6 +113,8 @@ const SETTINGS_ENTRIES: readonly Entry[] = [
   },
   { id: "protectMain", place: launching, label: "settings.protectMain", more: "settings.protectMainHint", field: "protectMain", control: SWITCH, aliases: ["select all"] },
   { id: "autoRejoin", place: launching, label: "settings.autoRejoin", hint: "settings.autoRejoinHint", field: "autoRejoin", control: SWITCH, aliases: ["reconnect", "disconnect", "kick"] },
+  { id: "rejoinSameServer", place: launching, label: "settings.rejoinSameServer", hint: "settings.rejoinSameServerHint", field: "rejoinSameServer", control: SWITCH, aliases: ["previous server", "same server"] },
+  { id: "recoverStuckLaunches", place: launching, label: "settings.recoverStuckLaunches", hint: "settings.recoverStuckLaunchesHint", field: "recoverStuckLaunches", control: SWITCH, aliases: ["stuck", "launch", "recover"] },
   { id: "autoRestart", place: launching, label: "settings.autoRestart", hint: "settings.autoRestartShort", more: "settings.autoRestartHint", field: "autoRestartOnCrash", control: SWITCH, aliases: ["crash", "hang", "relaunch"] },
   { id: "breaker", place: launching, label: "settings.breaker", more: "settings.breakerHint", field: ["breakerMax", "breakerWindowMin"], control: CUSTOM, aliases: ["breaker", "retries", "tries"] },
   {
@@ -150,7 +152,11 @@ const SETTINGS_ENTRIES: readonly Entry[] = [
       { value: "compact", label: "settings.numberCompact" }, { value: "full", label: "settings.numberFull" },
     ] }, aliases: ["1K", "1000", "numbers", "compact", "full", "Robux"] },
   { id: "theme", place: appearance, label: "settings.theme", hint: "settings.themeHint", field: "theme", control: CUSTOM, aliases: ["dark", "light", "mode", "custom"] },
-  { id: "themes", place: appearance, label: "look.themes", hint: "look.themesHint", field: ["theme", "look", "accent", "corners"], control: CUSTOM, aliases: ["theme", "preset", "midnight", "sakura", "terminal", "ocean", "paper"] },
+  { id: "seasonalTouches", place: appearance, label: "look.seasonal", hint: "look.seasonalHint",
+    field: "seasonalTouches", control: { kind: "segmented", options: [
+      { value: "auto", label: "look.seasonalAuto" }, { value: "on", label: "common.on" }, { value: "off", label: "common.off" },
+    ] } },
+  { id: "themes", place: appearance, label: "look.themes", hint: "look.themesHint", field: ["theme", "look", "accent", "corners"], control: CUSTOM, aliases: ["theme", "preset", "midnight", "sakura", "terminal", "ocean", "frost", "paper"] },
   {
     id: "look", place: appearance, when: (c) => c.s.theme === "custom", fallback: "theme", label: "look.title", hint: "look.hint", field: "look", control: CUSTOM,
     aliases: ["colour", "color", "colours", "colors", "window", "title bar", "island", "navigation", "panels", "tabs", "buttons", "text", "borders", "customize", "customise"],
@@ -211,6 +217,21 @@ const SETTINGS_ENTRIES: readonly Entry[] = [
   { id: "publicNetworks", place: security, label: "settings.public", hint: "settings.publicShort", more: "settings.publicHint", field: "allowPublicNetworks", control: CUSTOM, aliases: ["wifi", "network", "cafe", "hotel"] },
 
   { id: "dataFolder", place: data, label: "settings.dataFolder", control: ACTION, aliases: ["folder", "path", "appdata", "logs", "move"] },
+  { id: "vaultActivity", place: security, label: "activity.vault", hint: "activity.hint", control: ACTION },
+  { id: "windowNames", place: launching, label: "clients.windowNames", hint: "clients.windowNamesHint", field: "windowNames", control: {
+    kind: "segmented", options: [{ value: "off", label: "common.off" }, { value: "alias", label: "clients.alias" }, { value: "username", label: "clients.username" }]
+  } },
+  { id: "sessionMaintenance", place: security, label: "security.sessionMaintenance", hint: "security.sessionMaintenanceHint", field: "sessionMaintenance", control: SWITCH },
+  { id: "streamerMode", place: security, label: "security.streamer", hint: "security.streamerHint", field: "streamerMode", control: SWITCH },
+  { id: "keyNextClient", place: shortcuts, label: "clients.next", hint: "settings.globalKeyHint", field: "nextClientHotkey", control: { kind: "hotkey" } },
+  { id: "keyPreviousClient", place: shortcuts, label: "clients.previous", hint: "settings.globalKeyHint", field: "previousClientHotkey", control: { kind: "hotkey" } },
+  { id: "loadShield", place: { view: "settings", area: "performance" }, label: "performance.loadShield", hint: "performance.loadShieldHint", field: "loadShield", control: SWITCH },
+  { id: "highMemoryProtection", place: { view: "settings", area: "performance" }, label: "performance.highMemoryProtection", hint: "performance.highMemoryProtectionHint", field: "highMemoryProtection", control: SWITCH },
+  { id: "keepPcAwake", place: launching, label: "farming.keepAwake", hint: "farming.keepAwakeHint", field: "keepPcAwake", control: SWITCH },
+  { id: "closeAltsAt", place: launching, label: "farming.closeAltsAt", hint: "farming.closeAltsHint", control: CUSTOM },
+  { id: "automaticBackupSchedule", place: data, label: "backups.schedule", hint: "backups.scheduleHint", field: "automaticBackupHours", control: {
+    kind: "segmented", options: [{ value: 0, label: "common.off" }, { value: 24, label: "backups.daily" }, { value: 168, label: "backups.weekly" }]
+  } },
   { id: "automaticBackups", place: data, label: "backups.title", hint: "backups.hint", control: CUSTOM, aliases: ["automatic", "encrypted", "update", "backup", "restore"] },
   { id: "smartQueue", place: launching, label: "management.queueTitle", hint: "management.queueHint", control: CUSTOM, aliases: ["CPU", "RAM", "resource", "pause", "queue"] },
   { id: "backup", place: data, label: "settings.backup", hint: "settings.backupHint", control: ACTION, aliases: ["export", "import", "restore"] },
@@ -220,6 +241,9 @@ const SETTINGS_ENTRIES: readonly Entry[] = [
 
   { id: "rolimons", place: about, label: "settings.rolimons", hint: "settings.rolimonsShort", more: "settings.rolimonsHint", field: "rolimonsValues", control: SWITCH, invalidates: ["values", "market"], aliases: ["rolimons", "limiteds"] },
   { id: "privateUpdates", place: about, label: "updates.privateTitle", hint: "updates.privateHint", control: CUSTOM, aliases: ["updates", "release"] },
+  { id: "exportPreferences", place: data, label: "privacy.exportPreferences", hint: "privacy.exportHint", control: ACTION },
+  { id: "verifyCopy", place: about, label: "privacy.verifyCopy", hint: "privacy.verifyHint", control: ACTION },
+  { id: "externalHosts", place: about, label: "privacy.connections", hint: "privacy.connectionsHint", control: ACTION },
   { id: "version", place: about, label: "settings.openReleases", hint: "settings.aboutShort", more: "settings.aboutHint", control: ACTION, aliases: ["version", "about", "changelog", "privacy", "downgrade", "older", "previous"] },
   { id: "replayTour", place: about, label: "onboarding.replay", hint: "onboarding.replayHint", control: ACTION, aliases: ["tutorial", "onboarding", "setup", "tour", "welcome", "help"] },
   { id: "support", place: about, label: "app.joinDiscord", control: ACTION, aliases: ["community", "help"] },

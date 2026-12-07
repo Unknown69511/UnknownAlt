@@ -11,6 +11,22 @@ use ts_rs::TS;
 use crate::error::{AppError, Result};
 use crate::model::{Adaptive, Limits, MemThrottle, Msaa, RenderFlags, Settings, SettingsPatch, TextureQuality, WindowLayout};
 
+#[cfg(target_os = "windows")]
+/// Resolve the favourite's preset, else the first game-preset favourite in saved order.
+pub fn launch_preset(s: &crate::App, favourite: Option<i64>, place: Option<i64>) -> Option<crate::model::AltLaunchPreset> {
+    let rows = s.db.favourites().ok()?;
+    if let Some(preset) = rows.iter().find(|row| Some(row.id) == favourite).and_then(|row| row.options.launch_preset) {
+        return Some(preset);
+    }
+    let place = place?;
+    rows.into_iter().filter(|row| row.options.use_preset_for_game == Some(true))
+        .filter_map(|row| crate::commands::favourite_of(s, row).ok())
+        .find_map(|row| match row.target {
+            crate::model::LaunchTarget::Place { place_id, launch_data: None } if place_id == place => row.options.launch_preset,
+            _ => None,
+        })
+}
+
 const FORMAT: &str = "UnknownAlt-performance";
 const LEGACY_FORMAT: &str = "roalt-performance";
 const VERSION: u32 = 1;

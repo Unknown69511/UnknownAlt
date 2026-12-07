@@ -8,6 +8,7 @@ import { toastError } from "../../ui/Toast";
 import { clip } from "./DetailOverview";
 import { MainAccountMenuItem } from "./MainAccountSection";
 import { accountName } from "./shared";
+import { reauthenticate } from "./reauth";
 
 /** Where an account's menu opens: at the pointer, or under its "…" button; focus goes back to `from`.
  * `solo`: about this account only, whatever is ticked (the detail panel's menu). */
@@ -54,13 +55,15 @@ export function AccountMenu({ at, account: a, selection, byId, live, canLaunch, 
               <MenuSeparator />
             </>
           )}
-          <MenuLabel>@{a.username}</MenuLabel>
+          <MenuLabel>{accountName(a)}</MenuLabel>
           {inst ? (
             <MenuItem icon="monitor" onSelect={() => api.instanceShow(inst.id, "focus").catch(toastError)}>{t("home.show")}</MenuItem>
           ) : (
             !many && canLaunch(a.id) && <MenuItem icon="play" onSelect={() => onLaunch([a.id])}>{t("common.playEllipsis")}</MenuItem>
           )}
           {!many && <MenuItem icon="refresh" onSelect={() => onValidate([a.id])}>{t("accounts.menu.validate")}</MenuItem>}
+          {!inst && <MenuItem icon="signin" onSelect={() => reauthenticate([a.id])}>{t("accounts.detail.signInAgain")}</MenuItem>}
+          {!inst && <MenuItem icon="shield" onSelect={() => browseAs(a.id, "my/account#!/security")}>{t("security.signOutOthers")}</MenuItem>}
           <MenuItem icon="globe" onSelect={() => browseAs(a.id)}>{t("accounts.menu.openSession")}</MenuItem>
           <MenuItem icon="external" onSelect={() => openUrl(`https://www.roblox.com/users/${a.userId}/profile`).catch(toastError)}>{t("accounts.menu.openProfile")}</MenuItem>
           <MenuItem icon="copy" onSelect={() => clip(a.username, t("accounts.menu.usernameCopied"))}>{t("accounts.menu.copyUsername")}</MenuItem>

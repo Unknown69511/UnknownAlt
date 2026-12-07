@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { api, type AccountSummary, type LaunchTarget } from "../../api";
-import { browseAs } from "../../app/navigation";
+import { api, type AccountSummary, type Favourite, type LaunchTarget } from "../../api";
+import { reauthenticate } from "./reauth";
 import { qk, useFavourites, useGame, useInstances, useMultiStatus } from "../../data";
 import { t } from "../../i18n";
 import { Button, IconButton } from "../../ui/Button";
@@ -9,6 +9,7 @@ import { ConfirmDialog } from "../../ui/Dialog";
 import { Input } from "../../ui/Field";
 import { Icon } from "../../ui/Icon";
 import { toastError } from "../../ui/Toast";
+import { removeWithUndo } from "../../ui/undoRemoval";
 import { count, useDiscovery, useGameSearch } from "../discover/catalog";
 import type { PublicGame } from "../discover/types";
 import { FavIcon } from "../launch/Favourites";
@@ -82,11 +83,15 @@ function Launcher({ account }: { account: AccountSummary }) {
   };
   const favourite = useMutation({
     mutationFn: async (game: PublicGame) => {
-      const prior = mainFavourites.find((f) => f.target.kind === "place" && f.target.placeId === game.rootPlaceId);
+      const saved = qc.getQueryData<Favourite[]>(qk.favourites) ?? mainFavourites;
+      const prior = saved.find((f) => f.accountIds.includes(account.id) && f.target.kind === "place" && f.target.placeId === game.rootPlaceId);
       if (prior && prior.accountIds.length > 1) {
         await api.favouriteSave({ ...prior, accountIds: prior.accountIds.filter((id) => id !== account.id) });
       } else if (prior) {
-        await api.favouriteRemove(prior.id);
+        removeWithUndo("favourites", [prior.id], t("launch.fav.deleted", { name: prior.name }), async () => {
+          await api.favouriteRemove(prior.id);
+          qc.setQueryData<Favourite[]>(qk.favourites, (list) => list?.filter((item) => item.id !== prior.id));
+        });
       } else {
         await api.favouriteSave({ name: game.name, target: placeTarget(game.rootPlaceId), accountIds: [account.id], inTray: false });
       }
@@ -105,7 +110,7 @@ function Launcher({ account }: { account: AccountSummary }) {
       <div className="flex flex-wrap gap-2">
         {current && <Button size="md" icon="eye" disabled={working} onClick={() => void api.instanceShow(current.id, "focus").catch(toastError)}>{t("mainLauncher.focus")}</Button>}
         {current && <Button size="md" icon="x" disabled={working || !!launchStep} onClick={() => setClose(true)}>{t("mainLauncher.close")}</Button>}
-        {!canPlay && <Button size="md" icon="signin" onClick={() => browseAs(account.id, "login")}>{t("accounts.detail.signInAgain")}</Button>}
+        {!canPlay && <Button size="md" icon="signin" onClick={() => reauthenticate([account.id])}>{t("accounts.detail.signInAgain")}</Button>}
       </div>
     </section>
     <MainPerformance accountId={account.id} />

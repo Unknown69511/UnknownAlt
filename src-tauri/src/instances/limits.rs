@@ -603,10 +603,16 @@ pub fn plan_now(s: &crate::App, v: &Settings, clients: &[(String, u32, u64, Limi
         .collect();
     let cores = crate::commands::cores();
     let mut alt_plan = plan(&clients, v, front, cores, throttled, &free, &s.limiter.uncapped(), &own);
-    if pressure {
-        let share = fair_cap((clients.len() as u32).saturating_add(1), cores);
+    let loading: Vec<_> = if v.load_shield {
+        clients.iter().filter(|(id, _, _, _)| s.tracker.get(id).is_some_and(|i|
+            matches!(i.state, crate::model::InstanceState::Starting | crate::model::InstanceState::Joining)
+        )).map(|(id, _, _, _)| id.clone()).collect()
+    } else { Vec::new() };
+    if pressure || !loading.is_empty() {
+        let mut share = fair_cap((clients.len() as u32).saturating_add(1), cores);
+        if !loading.is_empty() { share = (share / 2).max(5); }
         for (id, pid, _, limits) in &mut alt_plan {
-            if front != Some(*pid) && !free.contains(id) {
+            if front != Some(*pid) && !free.contains(id) && !loading.contains(id) {
                 limits.cpu_cap = Some(throttle_cap(limits.cpu_cap, share));
                 limits.eco = true;
             }

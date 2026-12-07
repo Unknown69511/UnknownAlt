@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import type { BulkStage } from "../../api";
-import { browseAs } from "../../app/navigation";
+import { reauthenticate } from "../accounts/reauth";
 import { t, type Key } from "../../i18n";
 import { Button, IconButton } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
@@ -106,7 +106,7 @@ export function LaunchProgress({ onPick, variant = "full" }: { onPick: (ids: num
               </div>
               {s.kind === "failed" && (r.account?.status === "challenged" || r.account?.status === "invalid") && (
                 <span className="col-span-2 ps-[30px]">
-                  <Button size="sm" icon="signin" onClick={() => browseAs(r.accountId, "login")}>{t("accounts.detail.signInAgain")}</Button>
+                  <Button size="sm" icon="signin" onClick={() => reauthenticate([r.accountId])}>{t("accounts.detail.signInAgain")}</Button>
                 </span>
               )}
             </li>

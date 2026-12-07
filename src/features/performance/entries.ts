@@ -81,6 +81,7 @@ export const PERFORMANCE_ENTRIES: readonly Entry[] = [
     control: { kind: "offOrValue", ...RANGES.memRestartMb, ...mb }, aliases: ["ram", "commit", "relaunch"],
   },
 
+  { id: "windowsPerformance", place: perf, label: "windowsPerformance.title", hint: "windowsPerformance.hint", control: { kind: "custom" }, aliases: ["battery", "power", "memory"] },
   { id: "previewFps", place: perf, label: "dashboard.previewFps", hint: "performance.previewFpsHint", more: "performance.previewFpsMore", field: "local:previewFps", control: { kind: "custom" }, aliases: ["fps", "preview"] },
 
   { id: "bandwidth", place: perf, label: "settings.bandwidth", more: "settings.bandwidthHint", field: "bandwidthKbps", control: { kind: "custom" }, aliases: ["qos", "upload", "kbps", "network"] },

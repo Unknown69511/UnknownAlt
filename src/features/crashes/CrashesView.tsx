@@ -12,6 +12,8 @@ import { toastError } from "../../ui/Toast";
 import { accountName, ago, Avatar } from "../accounts/shared";
 import { Problem } from "../browse/Native";
 import { uptime } from "../launch/Running";
+import { disconnectExplanation } from "./reasons";
+import { ActivityList } from "./ActivityList";
 import { exportCsv } from "./exportCsv";
 import { CRASH_KINDS, crashTitle, verdictOf } from "./kinds";
 
@@ -40,7 +42,7 @@ export function CrashCard({ crash: c, account }: { crash: Crash; account?: Accou
         {c.placeId !== null && <>{game?.name ?? t("dashboard.place", { id: c.placeId })} · </>}
         {t("launch.crash.after", { time: uptime(0, c.uptimeMs) })}
       </p>
-      {c.reason && <p className="mono text-xs text-fg-2 break-words selectable">{c.reason}</p>}
+      {c.reason && <p className="text-xs text-fg-2 break-words selectable" title={c.reason}>{disconnectExplanation(c.reason) ?? c.reason}</p>}
       {verdict && <p className="text-[13px]">{verdict}</p>}
       {c.hasLog && (
         <Button size="sm" iconEnd="external" className="self-start" data-tip={t("crashes.rawLogHint")} onClick={() => api.crashOpenLog(c.id).catch(toastError)}>
@@ -54,6 +56,18 @@ export function CrashCard({ crash: c, account }: { crash: Crash; account?: Accou
 /** Crash history: how the clients UnknownAlt followed ended (the newest 200), with what each end points
  * to. Read from this PC; nothing is asked of Roblox. */
 export function CrashesView() {
+  const [activity, setActivity] = useState(false);
+  return activity ? <main className="scroll flex-1 min-w-0 page">
+    <div className="crashes-page flex flex-col gap-3">
+      <div className="crashes-bar"><h1 className="page-title">{t("activity.title")}</h1>
+        <Button icon="back" onClick={() => setActivity(false)}>{t("app.nav.crashes")}</Button>
+      </div>
+      <ActivityList />
+    </div>
+  </main> : <CrashHistory onActivity={() => setActivity(true)} />;
+}
+
+function CrashHistory({ onActivity }: { onActivity: () => void }) {
   const qc = useQueryClient();
   const accounts = useAccounts().data ?? [];
   const crashes = useCrashes();
@@ -78,6 +92,7 @@ export function CrashesView() {
           <div className="crashes-bar">
             <h1 className="page-title">{t("app.nav.crashes")}</h1>
             <span className="flex flex-wrap gap-2">
+              <Button icon="clock" onClick={onActivity}>{t("activity.title")}</Button>
               {all.length > 0 && (
                 <Button icon="download" data-tip={t("crashes.rawCsvHint")} onClick={() => void exportCsv("UnknownAlt-crashes", api.crashesExport)}>
                   {t("common.exportCsv")}

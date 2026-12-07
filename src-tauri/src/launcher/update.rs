@@ -27,7 +27,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use super::{authenticode, client};
 use crate::App;
 use crate::error::{AppError, Result};
-use crate::model::{InstallProgress, RobloxClient};
+use crate::model::{AccountStatus, InstallProgress, InstanceState, RobloxClient};
 use crate::roblox_api::endpoints;
 
 pub const CLIENT_EVENT: &str = "roblox://client";
@@ -390,6 +390,91 @@ pub async fn install(app: &AppHandle) -> Result<RobloxClient> {
         log::warn!("Roblox install failed: {e}");
     }
     result.map(|()| publish(app))
+}
+
+/// An explicit user-approved update for idle, managed alts. It refuses unrecognized,
+/// held, foreground or Main Account clients and never forces termination.
+#[tauri::command]
+pub async fn roblox_update_and_reopen_alts(app: AppHandle) -> Result<(RobloxClient, usize, usize)> {
+    let s = app.state::<App>();
+    if s.bulk.any_busy() || s.self_update.installing() || s.tracker.paused() || s.vault.is_locked() {
+        return Err(AppError::Invalid("Finish other launches or updates and unlock client management first.".into()));
+    }
+    let client = publish(&app);
+    if !client.outdated || client.bootstrapper || client.path.is_none() {
+        return Err(AppError::Invalid("Roblox has no confirmed update that UnknownALT can coordinate.".into()));
+    }
+    let guard = s.update.begin()?;
+    if s.bulk.any_busy() || s.self_update.installing() {
+        return Err(AppError::Invalid("Another launch or update started. Try again when it finishes.".into()));
+    }
+    let settings = s.db.settings()?;
+    let main = s.db.main_account_id()?;
+    let front = crate::instances::process::foreground_pid();
+    let played = crate::instances::limits::played(&s);
+    let now = crate::commands::now_ms();
+    let free = s.tracker.free(&played, now);
+    let tracked = s.tracker.clients();
+    let running = crate::instances::process::roblox_processes();
+    if running.is_empty() || running.len() != tracked.len() || (running.len() > 1 && !s.multi.status(settings.multi_instance, settings.protect_shared_login).active) {
+        return Err(AppError::Invalid("Roblox processes must all be recognized managed alts with compatible multi-instance settings.".into()));
+    }
+    let mut plan = Vec::with_capacity(tracked.len());
+    for (id, pid, started, _) in tracked {
+        let inst = s.tracker.get(&id).ok_or(AppError::NotFound)?;
+        if Some(inst.account_id) == main || Some(pid) == front || free.contains(&id) || inst.state != InstanceState::InGame
+            || !running.iter().any(|process| process.pid == pid && process.start_time == started)
+            || s.db.account(inst.account_id)?.status != AccountStatus::Valid
+        {
+            return Err(AppError::Invalid("A protected, busy or signed-out client is still running. No clients were closed.".into()));
+        }
+        plan.push((inst, pid, started));
+    }
+    let kills = s.bulk.kills();
+    for (inst, pid, started) in &plan {
+        if s.bulk.kills() != kills || s.tracker.paused() || Some(*pid) == crate::instances::process::foreground_pid()
+            || s.db.main_account_id()? == Some(inst.account_id)
+            || !s.tracker.get(&inst.id).is_some_and(|client| !client.held && client.state == InstanceState::InGame)
+        {
+            return Err(AppError::Invalid("A client became protected during shutdown. The Roblox installer was not started.".into()));
+        }
+        let Some((current, Some(began))) = s.tracker.mark_closing(&inst.id) else {
+            return Err(AppError::Invalid("A managed client changed while preparing the update.".into()));
+        };
+        if current != *pid || began != *started {
+            s.tracker.clear_closing(&inst.id);
+            return Err(AppError::Invalid("A Roblox process changed. The Roblox installer was not started.".into()));
+        }
+        let grace = Duration::from_secs(u64::from(settings.close_grace_s));
+        match blocking(move || crate::instances::process::close(current, Some(began), false, grace)).await {
+            Ok(()) => {}
+            Err(error) => { s.tracker.clear_closing(&inst.id); return Err(error); }
+        }
+    }
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while !crate::instances::process::roblox_processes().is_empty() && Instant::now() < deadline {
+        if s.bulk.kills() != kills || s.tracker.paused() { return Err(AppError::Cancelled); }
+        tokio::time::sleep(Duration::from_millis(300)).await;
+    }
+    let result = run_install(&app, &s).await;
+    drop(guard);
+    let _ = app.emit(INSTALL_EVENT, match &result {
+        Ok(()) => InstallProgress::Done,
+        Err(error) => InstallProgress::Error { message: error.message() },
+    });
+    result?;
+    let client = publish(&app);
+    let total = plan.len();
+    let mut reopened = 0;
+    for (inst, _, _) in plan {
+        if s.bulk.kills() != kills || s.tracker.paused() { break; }
+        if s.db.main_account_id().is_ok_and(|main| main != Some(inst.account_id))
+            && crate::commands::launch_tracked(&app, &s, inst.account_id, inst.target, None, inst.fps_cap, true, s.tracker.favourite(&inst.id)).await.is_ok()
+        {
+            reopened += 1;
+        }
+    }
+    Ok((client, reopened, total))
 }
 
 async fn run_install(app: &AppHandle, s: &App) -> Result<()> {

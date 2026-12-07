@@ -5,6 +5,7 @@ import { api, type AccountPatch, type AccountPresence, type AccountSummary, type
 import type { Online } from "./bindings/Online";
 import { toastError } from "./ui/Toast";
 import { t } from "./i18n";
+import { usePendingRemoval } from "./ui/undoRemoval";
 
 export const qk = {
   vault: ["vault"],
@@ -68,8 +69,14 @@ export const useVault = () => useQuery({ queryKey: qk.vault, queryFn: api.vaultS
 export const useSettings = () => useQuery({ queryKey: qk.settings, queryFn: api.settingsGet });
 /** The MAIN account first, then the user's order (as the backend lists them). */
 const mainFirst = (list: AccountSummary[]) => bySortOrder(list).sort((a, b) => Number(b.main) - Number(a.main));
-export const useAccounts = () => useQuery({ queryKey: qk.accounts, queryFn: api.accountsList, select: mainFirst });
-export const useGroups = () => useQuery({ queryKey: qk.groups, queryFn: api.groupsList, select: bySortOrder });
+export function useAccounts() {
+  const hidden = usePendingRemoval("accounts");
+  return useQuery({ queryKey: qk.accounts, queryFn: api.accountsList, select: useCallback((list: AccountSummary[]) => mainFirst(list.filter((account) => !hidden.has(account.id))), [hidden]) });
+}
+export function useGroups() {
+  const hidden = usePendingRemoval("groups");
+  return useQuery({ queryKey: qk.groups, queryFn: api.groupsList, select: useCallback((list: Group[]) => bySortOrder(list.filter((group) => !hidden.has(group.id))), [hidden]) });
+}
 
 /** `a` as its clients are run: what it doesn't set itself comes from the first of its groups, in the
  * list's order, that sets it (the backend's `with_group_defaults`). An account's own switch only
@@ -101,7 +108,10 @@ export function useRunAccounts() {
   const groups = useGroups().data;
   return useMemo(() => accounts?.map((a) => withGroupDefaults(a, groups ?? [])), [accounts, groups]);
 }
-export const useFavourites = () => useQuery({ queryKey: qk.favourites, queryFn: api.favouritesList, select: bySortOrder });
+export function useFavourites() {
+  const hidden = usePendingRemoval("favourites");
+  return useQuery({ queryKey: qk.favourites, queryFn: api.favouritesList, select: useCallback((list: Awaited<ReturnType<typeof api.favouritesList>>) => bySortOrder(list.filter((favourite) => !hidden.has(favourite.id))), [hidden]) });
+}
 
 /** Refreshed by instances://changed, with a quiet foreground fallback. */
 export const useInstances = () => useQuery({ queryKey: qk.instances, queryFn: api.instancesList, refetchInterval: 30_000 });
@@ -150,8 +160,10 @@ export function publicBlock(network: { public: boolean } | undefined, settings: 
 }
 
 /** A place's game (name, icon), when `placeId` is known; the backend keeps its answers. */
-export const useGame = (placeId: number | null) =>
-  useQuery({ queryKey: qk.game(placeId ?? 0), queryFn: () => api.gameInfo(placeId!), enabled: placeId !== null, staleTime: 10 * 60_000, retry: false });
+export const gameOptions = (placeId: number | null) =>
+  queryOptions({ queryKey: qk.game(placeId ?? 0), queryFn: () => api.gameInfo(placeId!), enabled: placeId !== null, staleTime: 10 * 60_000, retry: false });
+
+export const useGame = (placeId: number | null) => useQuery(gameOptions(placeId));
 
 /** Ms until the next ping: as the counter asks (1 to 60 minutes). Without an answer every 5 minutes, the counter's own pace: a counter in trouble must not be pinged more often. */
 const pingGap = (q: { state: { data: Online | null | undefined } }) => Math.min(3600, Math.max(60, q.state.data?.every ?? 300)) * 1000;

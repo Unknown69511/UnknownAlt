@@ -6,6 +6,7 @@ import { qk, useMultiStatus } from "../../../data";
 import { fmtDate, t } from "../../../i18n";
 import { Skeleton } from "../../../ui/Bits";
 import { Button } from "../../../ui/Button";
+import { ConfirmDialog } from "../../../ui/Dialog";
 import { NumberField, Switch } from "../../../ui/controls";
 import { Checkbox, Field, Select } from "../../../ui/Field";
 import { Meter } from "../../../ui/Meter";
@@ -17,6 +18,32 @@ import { MultiNotice, useMultiToggle } from "../../launch/MultiNotice";
 import { useNow } from "../../launch/Running";
 import { useRow } from "../kit/rowError";
 import { SettingRow } from "../kit/SettingRow";
+
+export function CloseAltsAtRow() {
+  return <SettingRow id="closeAltsAt"><CloseAltsAtControl /></SettingRow>;
+}
+
+function CloseAltsAtControl() {
+  const row = useRow();
+  const [value, setValue] = useState("");
+  const when = row.ctx.s.closeAltsAt;
+  const schedule = async () => {
+    const at = Date.parse(value);
+    if (!Number.isFinite(at) || at <= Date.now()) {
+      row.setError(t("farming.closeAltsInvalid"));
+      return;
+    }
+    if (await row.write({ closeAltsAt: at })) setValue("");
+  };
+  return <div className="flex flex-col gap-2 min-w-0">
+    {when > 0 && <span className="text-fg-2 text-sm" role="status">{fmtDate(when)}</span>}
+    <input type="datetime-local" className="field max-w-full" value={value} onChange={(e) => setValue(e.target.value)} aria-label={t("farming.closeAltsAt")} />
+    <div className="flex flex-wrap gap-2">
+      <Button size="md" disabled={!value} onClick={() => void schedule()}>{t("farming.schedule")}</Button>
+      {when > 0 && <Button size="md" onClick={() => void row.write({ closeAltsAt: 0 })}>{t("common.cancel")}</Button>}
+    </div>
+  </div>;
+}
 
 /** Multi-instance goes through its own command; the first time on, Roblox's stance is shown first.
  * While it is on but held up, the notice under the row has the way out. */
@@ -234,27 +261,37 @@ function Install({ client }: { client: RobloxClient }) {
     return () => void un.then((f) => f());
   }, []);
   const step = installStep(progress);
+  const [coordinate, setCoordinate] = useState(false);
 
-  async function install() {
+  async function install(reopenAlts = false) {
     setBusy(true);
     setFailed(false);
     row.setError(null);
     row.setResult(null);
     try {
-      const c = await api.robloxInstall();
-      qc.setQueryData(qk.client, c);
-      row.setResult(c.version ? t("settings.robloxInstalledVersion", { version: c.version }) : t("settings.robloxInstalled"));
+      if (reopenAlts) {
+        const [client, reopened, total] = await api.robloxUpdateAndReopenAlts();
+        qc.setQueryData(qk.client, client);
+        row.setResult(t("settings.robloxReopenedAlts", { reopened, total }));
+      } else {
+        const client = await api.robloxInstall();
+        qc.setQueryData(qk.client, client);
+        row.setResult(client.version ? t("settings.robloxInstalledVersion", { version: client.version }) : t("settings.robloxInstalled"));
+      }
     } catch (e) {
       setFailed(true);
       row.fail(e);
     } finally {
       setBusy(false);
+      setCoordinate(false);
       row.refocus();
     }
   }
 
   return (
     <Morph innerClassName="gap-2">
+      <ConfirmDialog open={coordinate} onClose={() => !busy && setCoordinate(false)} busy={busy}
+        title={t("settings.robloxUpdateAlts")} text={t("settings.robloxUpdateAltsHint")} confirmLabel={t("settings.updateRoblox")} onConfirm={() => void install(true)} />
       <Swap k={step ? "busy" : "idle"}>
         {step ? (
           <span role="status" className="flex items-center gap-3 text-[13px] text-fg-2">
@@ -273,6 +310,7 @@ function Install({ client }: { client: RobloxClient }) {
             <Button size="md" variant={client.path ? "secondary" : "primary"} disabled={busy} aria-describedby={row.describedBy} onClick={() => void install()}>
               {!client.path ? t("settings.installRoblox") : client.outdated ? t("settings.updateRoblox") : t("settings.reinstallRoblox")}
             </Button>
+            {client.outdated && !client.bootstrapper && client.path && <Button size="md" variant="ghost" disabled={busy} onClick={() => setCoordinate(true)}>{t("settings.robloxUpdateAlts")}</Button>}
           </>
         )}
       </Swap>

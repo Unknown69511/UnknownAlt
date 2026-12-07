@@ -1,0 +1,5 @@
+:root[data-streamer] :is([data-private-account], .acc-handle, .acc-c-extra) {
+  filter: blur(6px);
+  pointer-events: none;
+  user-select: none;
+}

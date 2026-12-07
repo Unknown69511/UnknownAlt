@@ -8,7 +8,7 @@ import { Button, IconButton } from "../../ui/Button";
 import { ConfirmDialog } from "../../ui/Dialog";
 import { Num } from "../../ui/motion";
 import { Popover } from "../../ui/Popover";
-import { toast } from "../../ui/Toast";
+import { removeWithUndo } from "../../ui/undoRemoval";
 import { GroupDefaultsDialog } from "./GroupDefaultsDialog";
 import { SWATCHES } from "./shared";
 
@@ -56,16 +56,13 @@ export function GroupChips({ groups, accounts, active, onPick }: {
 
   const remove = useMutation({
     mutationFn: (g: Group) => api.groupRemove(g.id),
+    meta: { quiet: true },
     onSuccess: (_, g) => {
       qc.setQueryData<Group[]>(qk.groups, (list) => list?.filter((x) => x.id !== g.id));
       qc.invalidateQueries({ queryKey: qk.accounts });
       // It left the favourites that named it.
       qc.invalidateQueries({ queryKey: qk.favourites });
-      if (active === g.id) onPick(null);
-      deleted.current = true;
-      setEditing(null);
-      setDeleteOpen(false);
-      toast(t("accounts.groups.deleted", { name: g.name }));
+
     },
   });
 
@@ -145,7 +142,15 @@ export function GroupChips({ groups, accounts, active, onPick }: {
       <ConfirmDialog
         open={deleteOpen}
         onClose={() => setDeleteOpen(false)}
-        onConfirm={() => deleting && remove.mutate(deleting)}
+        onConfirm={() => {
+          if (!deleting) return;
+          const group = deleting;
+          deleted.current = true;
+          setDeleteOpen(false);
+          setEditing(null);
+          if (active === group.id) onPick(null);
+          removeWithUndo("groups", [group.id], t("accounts.groups.deleted", { name: group.name }), () => remove.mutateAsync(group));
+        }}
         busy={remove.isPending}
         title={t("accounts.groups.deleteTitle")}
         text={tx("accounts.groups.deleteText", { name: <span className="text-fg font-medium">{deleting?.name}</span> })}

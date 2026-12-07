@@ -26,7 +26,12 @@ try {
   fs.writeFileSync(path.join(output, MANIFEST_NAME), raw);
   fs.writeFileSync(path.join(output, SIGNATURE_NAME), `${signature}\n`, "utf8");
   const sigBytes = Buffer.from(`${signature}\n`, "utf8");
+  const appExecutable = args.get("--app-executable");
+  const executableChecksum = appExecutable ? [
+    `${crypto.createHash("sha256").update(fs.readFileSync(path.resolve(root, appExecutable))).digest("hex")}  UnknownALT.exe`,
+  ] : [];
   fs.writeFileSync(path.join(output, "SHA256SUMS.txt"), [
+    ...executableChecksum,
     `${manifest.installer.sha256}  ${manifest.installer.fileName}`,
     `${crypto.createHash("sha256").update(raw).digest("hex")}  ${MANIFEST_NAME}`,
     `${crypto.createHash("sha256").update(sigBytes).digest("hex")}  ${SIGNATURE_NAME}`,

@@ -20,6 +20,7 @@ fn invalid(message: &str) -> AppError { AppError::Invalid(message.into()) }
 
 async fn json<T: DeserializeOwned>(request: reqwest::RequestBuilder) -> Result<T> {
     let sent = request.send().await.map_err(|_| AppError::Network("Could not reach Roblox.".into()))?;
+    crate::http::note(sent.url());
     let status = sent.status().as_u16();
     if matches!(status, 401 | 403) {
         return Err(AppError::Roblox(format!("HTTP {status}")));

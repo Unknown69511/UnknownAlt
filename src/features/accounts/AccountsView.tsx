@@ -58,7 +58,7 @@ const SHEET = 760;
 // Cookies are checked once per app session, when the list first shows (after unlock in master mode).
 let validatedThisSession = false;
 
-export function AccountsView({ accounts, groups, density, vaultMode, clipboardSeconds, group, setGroup, selected, setSelected, onAdd, onLaunch }: {
+export function AccountsView({ accounts, groups, density, vaultMode, clipboardSeconds, group, setGroup, selected, setSelected, onOpenSelected, onAdd, onLaunch }: {
   accounts: AccountSummary[];
   groups: Group[];
   density: Density;
@@ -68,6 +68,7 @@ export function AccountsView({ accounts, groups, density, vaultMode, clipboardSe
   setGroup: (id: number | null) => void;
   selected: number | null;
   setSelected: (id: number | null) => void;
+  onOpenSelected?: () => void;
   onAdd: () => void;
   onLaunch: (ids: number[]) => void;
 }) {
@@ -119,6 +120,12 @@ export function AccountsView({ accounts, groups, density, vaultMode, clipboardSe
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
+
+  useLayoutEffect(() => {
+    if (!onOpenSelected || !main.current) return;
+    if (main.current.offsetWidth < SHEET) setSheet(true);
+    onOpenSelected();
+  }, [onOpenSelected]);
 
   const byId = useMemo(() => new Map(accounts.map((a) => [a.id, a])), [accounts]);
   const groupById = useMemo(() => new Map(groups.map((g) => [g.id, g])), [groups]);

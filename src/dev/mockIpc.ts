@@ -90,13 +90,13 @@ let accounts: AccountSummary[] = seed.map(([alias, displayName, username, userId
 }));
 
 let settings: Settings = {
-  theme: "dark", accent: "#8b5e3c", numberFormat: "compact", look: { base: "dark", colors: {} }, corners: 100, backgroundDim: 60, backgroundMotion: "focused", density: "detailed", autoLockMinutes: 15, lockOnSessionLock: true, clipboardClearSeconds: 30, cacheMinutes: 10,
-  multiInstance: true, protectSharedLogin: true, launchDelayMs: 6000, autoRejoin: false, autoRestartOnCrash: false,
+  theme: "dark", accent: "#8b5e3c", numberFormat: "compact", look: { base: "dark", colors: {} }, corners: 100, backgroundDim: 60, backgroundMotion: "focused", seasonalTouches: "auto", automaticBackupHours: 0, keepPcAwake: false, closeAltsAt: 0, streamerMode: false, sessionMaintenance: false, loadShield: false, highMemoryProtection: false, nextClientHotkey: "", previousClientHotkey: "", windowNames: "off", density: "detailed", autoLockMinutes: 15, lockOnSessionLock: true, clipboardClearSeconds: 30, cacheMinutes: 10,
+  multiInstance: true, protectSharedLogin: true, launchDelayMs: 6000, autoRejoin: false, rejoinSameServer: false, recoverStuckLaunches: false, autoRestartOnCrash: false,
   breakerMax: 3, breakerWindowMin: 10, closeGraceS: 5, launchArgs: "", closeToTray: false,
   memRestartMb: 0, memThrottle: { mb: 0, cpuCap: 10 }, trimEveryMin: 0, autoSpread: false, fairCap: false,
   adaptive: { enabled: false, background: { cpuCap: 25, eco: true, trimEveryMin: null, affinity: null } }, bandwidthKbps: 0,
   antiAfk: { enabled: false, intervalMin: 15 },
-  discord: { crash: true, hang: true, memRestart: true, disconnect: true, restart: true, breaker: true, batchDone: true, launch: false, signIn: true, throttle: false, update: true, pc: false, statusEveryMin: 0, ping: "", pingLevel: "urgent" },
+  discord: { crash: true, hang: true, memRestart: true, disconnect: true, restart: true, breaker: true, batchDone: true, launch: false, signIn: true, throttle: false, update: true, pc: false, statusEveryMin: 0, dailyReport: false, ping: "", pingLevel: "urgent" },
   autoUpdate: false, selfUpdate: true, tabLayout: "top", discordPresence: true, discordRpc: { look: "default", image: "logo" }, onlineCount: true, restartEveryH: 0, closeAfterH: 0, signInWatch: true, toggleHotkey: "", tileHotkey: "", minimizeHotkey: "", minimizeOnLaunch: false, microWidth: 320, microHeight: 240, tinyOnLaunch: false, panicHotkey: "", cleanLogs: false, fpsCap: 0, lowGraphics: true, skipSplash: false, protectMain: true, muteOnLaunch: false, windowLayout: "off", layoutMonitor: "", keepSpots: false, lighterRendering: true, renderFlags: { msaa: "x1", texture: "lowest", mode: "default", graySky: false, noGrass: true, lowestFrm: true, pauseVoxelizer: false },
   askBrowserLinks: false, customFlags: {}, customFlagsScope: "global", lockPurchases: true, rolimonsValues: false,
   allowPublicNetworks: true, language: "", modsOn: true, modsAck: false, onboarded: false,
@@ -923,6 +923,27 @@ async function handle(cmd: string, args: Args): Promise<unknown> {
       if (/^bad/i.test(args.username ?? "")) return fail("invalid", "Roblox refused this sign-in.");
       return addFake(args.username ?? `fresh_login_${accounts.length + 1}`);
     }
+    case "account_reauthenticate": {
+      await sleep(450);
+      const account = accounts.find((a) => a.id === args.id);
+      if (!account) return fail("notFound", "Not found.");
+      account.status = "valid";
+      void emit("accounts://changed");
+      return { ...account };
+    }
+    case "activity_list": return [{ id: 1, kind: "joined", at: now, accountId: accounts[0]?.id ?? null, placeId: 1818 }];
+    case "activity_export":
+    case "export_preferences": return null;
+    case "app_usage": return { memoryMb: 123, cpuPct: 1.3, processCount: 4 };
+    case "verify_this_copy": return true;
+    case "external_hosts": return [{host:"games.roblox.com",requests:3,lastAt:now}];
+    case "instance_bulk_action":
+      for (const instance of instances.filter((i) => args.ids.includes(i.id) && !accounts.find((a) => a.id === i.accountId)?.main)) {
+        if (args.action === "close") endInstance(instance.id, "Closed");
+        if (args.action === "hold" || args.action === "giveBack") instance.held = args.action === "hold";
+      }
+      return null;
+    case "automatic_backups_verify": return { id: "fixture", createdAt: now, version: APP_VERSION, reason: "manual", bytes: 1024 };
     case "account_login_cancel":
       cancelLogin?.();
       return null;
@@ -986,6 +1007,7 @@ async function handle(cmd: string, args: Args): Promise<unknown> {
     case "cookie_export_reveal":
       return null;
 
+    case "account_moderation_check": return args.id === 3 ? "warning" : args.id === 5 ? "ban" : null;
     case "account_info": {
       const a = find(args.id);
       if (!a) return fail("notFound", "Not found.");
@@ -1044,6 +1066,7 @@ async function handle(cmd: string, args: Args): Promise<unknown> {
     case "asset_thumbnails":
       // No pictures in the preview: the placeholder shows.
       return [];
+    case "take_shortcut_page": return null;
     case "take_pending_link": {
       const link = pendingLink;
       pendingLink = null;
@@ -1245,6 +1268,8 @@ async function handle(cmd: string, args: Args): Promise<unknown> {
       if (args.password !== "password") return fail("wrongPassword", "Wrong password.");
       return { added: 2, updated: args.onConflict === "replace" ? 7 : 0, skipped: args.onConflict === "skip" ? 7 : 0, failed: 0, settings: args.settings ? true : null, failures: [] };
 
+    case "windows_performance_check": return [true, false, 7574, 16543];
+    case "client_action_deadlines": return instances.filter((client) => client.state === "inGame" && !client.held && !accounts.find((a) => a.id === client.accountId)?.main).map((client) => [client.id, settings.closeAfterH ? client.startedAt + settings.closeAfterH * 3600000 : null, settings.restartEveryH ? client.startedAt + settings.restartEveryH * 3600000 : null]);
     case "instances_list":
       // ?instances=slow (Home's loading state) or =fail (its error state).
       if (preview.get("instances") === "slow") await sleep(2500);
@@ -1583,6 +1608,7 @@ async function handle(cmd: string, args: Args): Promise<unknown> {
       launchers = launchers.map((l) => ({ ...l, current: l.path === path }));
       return launchers.map((l) => ({ ...l }));
     }
+    case "roblox_update_and_reopen_alts": return [{ ...robloxClient, outdated: false }, 2, 2];
     case "roblox_install": {
       if (installing) return fail("invalid", "Roblox is already being installed.");
       if (instances.some((i) => i.state !== "exited") || strangerRunning) return fail("invalid", "Close every Roblox client first: installing Roblox ends them.");
