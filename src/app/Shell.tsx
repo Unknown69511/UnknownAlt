@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { LoadFailed, toast, toastError } from "../ui/Toast";
 import { api, events, type Favourite, type SameServer, type Settings, type VaultStatus } from "../api";
-import { qk, useAccounts, useGroups, useInstances, useSetSettings } from "../data";
+import { qk, useAccounts, useGroups, useInstances } from "../data";
 import { t } from "../i18n";
 import { AddAccountDialog, type Tab as AddTab } from "../features/accounts/AddAccountDialog";
 import { AccountRail } from "../features/dashboard/AccountRail";
@@ -17,9 +17,7 @@ import { draftFor, EMPTY_DRAFT, type Draft } from "../features/launch/target";
 import type { SettingsArea } from "../features/settings/areas";
 import { jumpTo } from "../features/settings/jumpTo";
 import { useSplashPhase } from "../features/splash/phase";
-import { Onboarding, useOnboardingOpen } from "../features/onboarding/Onboarding";
-import { markSeenThisRun, onReplay, opensOnItsOwn, QA, seenThisRun } from "../features/onboarding/qa";
-import { Tour } from "../features/onboarding/Tour";
+import { onReplay, useOnboardingOpen } from "../features/onboarding/qa";
 import { overlayOpen } from "../ui/a11y";
 import { Island } from "../ui/island/Island";
 import type { IslandLeaf, IslandModel } from "../ui/island/model";
@@ -55,6 +53,8 @@ const StatusView = lazyView(() => import("../features/discover/StatusView"), (m)
 const ServersView = lazyView(() => import("../features/servers/ServersView"), (m) => m.ServersView);
 const CrashesView = lazyView(() => import("../features/crashes/CrashesView"), (m) => m.CrashesView);
 const SettingsView = lazyView(() => import("../features/settings/SettingsView"), (m) => m.SettingsView);
+
+const Onboarding = lazy(() => import("../features/onboarding/Onboarding").then(({ Onboarding }) => ({ default: Onboarding })));
 
 const MAIN = ".stage main";
 /** Numbers Browse's asks; outlives the shell (a lock unmounts it), as Browse's "already followed" does. */
@@ -124,13 +124,8 @@ export function Shell({ vault, settings, islandSlot }: { vault: VaultStatus; set
     const frame = requestAnimationFrame(() => finishStartupNotices());
     return () => cancelAnimationFrame(frame);
   }, [phase, accounts.data, groups.data, islandSlot]);
-  const setSettings = useSetSettings({ quiet: true });
-  const [onboarding, setOnboarding] = useOnboardingOpen(phase === "gone" && !!accounts.data, () => opensOnItsOwn(QA, settings.onboarded, accounts.data?.length ?? 0, seenThisRun()));
-  const [touring, setTouring] = useState(false);
+  const [onboarding, setOnboarding] = useOnboardingOpen(phase === "gone" && !!accounts.data && !!groups.data, settings.onboarded, accounts.data?.length ?? 0);
   useEffect(() => onReplay(() => setOnboarding(true)), [setOnboarding]);
-  useEffect(() => {
-    if (onboarding && QA) markSeenThisRun();
-  }, [onboarding]);
   // What takes the focus once that view is on screen: its <main> (a shortcut), or a field. Tied to
   // the view: a switch still pending when the next one is asked for commits first, and must not use it.
   const focusNext = useRef<{ view: View; to: string } | null>(null);
@@ -377,7 +372,7 @@ export function Shell({ vault, settings, islandSlot }: { vault: VaultStatus; set
       <div className="stage">
         {/* Outside the keyed transition: a view whose chunk is still on its way never flashes an empty stage. */}
         <Suspense fallback={null}>
-        <ViewTransition key={view} enter={touring ? "none" : "view-in"} exit={touring ? "none" : "view-out"} update="none" default="none">
+        <ViewTransition key={view} enter="view-in" exit="view-out" update="none" default="none">
           {view === "dashboard" ? (
             <DashboardView
               accounts={accounts.data}
@@ -455,18 +450,17 @@ export function Shell({ vault, settings, islandSlot }: { vault: VaultStatus; set
         </Suspense>
       </div>
 
-      <Onboarding
-        open={onboarding}
-        settings={settings}
-        accounts={accounts.data}
-        onAdd={openAdd}
-        onFinish={(tour) => {
-          setOnboarding(false);
-          if (!settings.onboarded) setSettings.mutate({ onboarded: true });
-          setTouring(tour);
-        }}
-      />
-      {touring && <Tour onClose={() => setTouring(false)} />}
+      {onboarding && <Suspense fallback={null}>
+        <Onboarding
+          settings={settings}
+          accounts={accounts.data}
+          onAdd={() => openAdd()}
+          onFinish={(destination) => {
+            setOnboarding(false);
+            if (destination) go(destination, destination === "mainAccount" ? { focus: "#main-launch-link" } : {});
+          }}
+        />
+      </Suspense>}
       <AddAccountDialog
         open={adding}
         startOn={addOn}
@@ -475,12 +469,9 @@ export function Shell({ vault, settings, islandSlot }: { vault: VaultStatus; set
         group={view === "accounts" ? group : null}
         onClose={() => setAdding(false)}
         onAdded={(a, into) => {
-          // First account added: pre-pick it for Play and keep the user on Home / onboarding instead
-          // of jumping into the Accounts table.
-          if (accounts.data.length === 0) {
-            setPicked([a.id]);
-            return;
-          }
+          if (onboarding) return;
+          // Keep a first sign-in on its current page. The account-list effect picks it for Play.
+          if (accounts.data.length === 0) return;
           // Filed into the group on show: that stays. Else every account, where the new one is.
           if (into !== null && into === group) go("accounts");
           else showAll();

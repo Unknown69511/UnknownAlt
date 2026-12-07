@@ -56,12 +56,13 @@ export function useModal(open: boolean, onClose: () => void, opened: (d: HTMLDia
  * Esc and a click on the backdrop call onClose. Focus goes to [data-autofocus] or the first text
  * field, else to the close button: a checkbox isn't a place to start (Space would change it).
  */
-export function Dialog({ open, onClose, title, width = 440, describedBy, children }: {
+export function Dialog({ open, onClose, title, width = 440, describedBy, className, children }: {
   open: boolean;
   onClose: () => void;
   title: string;
   width?: number;
   describedBy?: string;
+  className?: string;
   children: ReactNode;
 }) {
   const titleId = useId();
@@ -96,7 +97,7 @@ export function Dialog({ open, onClose, title, width = 440, describedBy, childre
   return (
     <dialog
       {...modal}
-      className="dlg"
+      className={className ? `dlg ${className}` : "dlg"}
       style={{ width }}
       aria-labelledby={titleId}
       aria-describedby={describedBy}

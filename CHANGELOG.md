@@ -1,3 +1,9 @@
+# UnknownALT 1.2.23
+
+- Replace the old setup and tour with a four-step walkthrough for adding accounts, choosing a Main Account, reviewing performance profiles, and opening Roblox launch controls.
+- Keep language, appearance, and vault options available without adding setup steps. Skip at any time or replay from Settings → About.
+- Keep the walkthrough in place while account sign-in and profile dialogs are open. Improve keyboard focus, theme contrast, and small-window layouts.
+
 # UnknownALT 1.2.22
 
 - Add a dedicated Main Account launcher with game discovery, favorites, recent games, and friend joins through Roblox's privacy controls.

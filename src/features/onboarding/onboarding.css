@@ -1,117 +1,166 @@
-/* The first-run setup (a dialog of steps) and its tour's bubble. */
 @layer views {
+  .onb-dialog {
+    max-width: calc(100vw - 20px);
+    max-height: calc(100dvh - 24px);
+  }
+  .onb-progress {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+    padding: 0 22px 16px;
+  }
+  .onb-stop {
+    display: grid;
+    place-items: center;
+    align-content: start;
+    width: 100%;
+    height: 100%;
+    gap: 5px;
+    padding: 8px 4px;
+    color: var(--fg-2);
+    border-radius: var(--r-md);
+    font-size: 12px;
+    line-height: 1.2;
+    text-align: center;
+    overflow-wrap: anywhere;
+    transition: background-color var(--dur-base) var(--ease-out), color var(--dur-base) var(--ease-out);
+  }
+  .onb-stop[aria-current="step"] {
+    background: var(--press);
+    box-shadow: inset 0 -2px var(--accent-text);
+    color: var(--accent-text);
+    font-weight: 600;
+  }
+  .onb-stop[data-completed] {
+    color: var(--accent-text);
+  }
+  .onb-stop:not(:disabled):hover {
+    background: var(--hover);
+  }
   .onb-body {
     display: flex;
     flex-direction: column;
-    gap: 16px;
-    min-height: 220px;
+    gap: 12px;
+    color: var(--fg-2);
+    overflow-wrap: anywhere;
+    animation: onb-step var(--dur-base) var(--ease-out) both;
   }
-  .onb-head {
+  @keyframes onb-step {
+    from { opacity: 0; translate: 0 5px; }
+  }
+  [data-rm] .onb-body {
+    animation: none;
+  }
+  .onb-header {
     display: flex;
-    flex-direction: column;
-    gap: 6px;
+    align-items: center;
+    gap: 10px;
+    color: var(--fg);
+    font-size: 19px;
+    font-weight: 600;
   }
   .onb-icon {
     display: grid;
-    place-content: center;
-    width: 40px;
-    height: 40px;
-    margin-bottom: 4px;
-    border-radius: var(--r-pill);
+    place-items: center;
+    flex: none;
+    width: 38px;
+    height: 38px;
+    border-radius: var(--r-lg);
     background: var(--press);
     color: var(--accent-text);
   }
-  .onb-title {
-    font-size: 18px;
-    font-weight: 600;
-    color: var(--fg);
-  }
-  .onb-qa {
-    align-self: flex-start;
-    padding: 6px 10px;
-    border-radius: var(--r-md);
-    background: color-mix(in srgb, var(--warn) 14%, transparent);
-    color: var(--fg);
-    font-size: 13px;
-  }
-  .onb-fields {
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-  }
-  .onb-field {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    font-size: 13px;
-    color: var(--fg-2);
-  }
-  /* The picked colour: a ring (Settings draws its own, moving one). */
-  .onb-field .swatch[aria-pressed="true"] {
-    box-shadow:
-      0 0 0 2px var(--float),
-      0 0 0 4px var(--fg);
-  }
-  .onb-cards {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-  .onb-card {
-    display: flex;
-    align-items: flex-start;
-    gap: 12px;
-    padding: 12px 14px;
-    border-radius: var(--r-lg);
+  .onb-options {
     border: 1px solid var(--line);
-    text-align: start;
-    transition:
-      background-color var(--dur-fast) var(--ease-out),
-      border-color var(--dur-fast) var(--ease-out);
+    border-radius: var(--r-lg);
+    min-width: 0;
   }
-  .onb-card:hover {
-    background: var(--hover);
-  }
-  .onb-card[aria-pressed="true"] {
-    border-color: color-mix(in srgb, var(--accent-text) 55%, transparent);
-    background: color-mix(in srgb, var(--accent-text) 8%, transparent);
-  }
-  .onb-card-title {
+  .onb-options > summary {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
     gap: 8px;
+    padding: 9px 12px;
+    color: var(--fg);
+    cursor: pointer;
+    list-style: none;
+  }
+  .onb-options > summary::after {
+    content: "+";
+    margin-inline-start: auto;
+    font-size: 16px;
+    color: var(--accent-text);
+  }
+  .onb-options[open] > summary::after {
+    content: "−";
+  }
+  .onb-options .panel {
+    margin: 0 8px 8px;
+  }
+  .onb-fields, .onb-field {
+    display: grid;
+    gap: 8px;
+    justify-items: start;
+    min-width: 0;
+  }
+  .onb-fields {
+    padding: 6px 12px 12px;
+    gap: 12px;
+  }
+  .onb-field .set-swatches {
+    flex-wrap: wrap;
+  }
+  .onb-field .swatch[aria-pressed="true"] {
+    box-shadow: 0 0 0 2px var(--float), 0 0 0 4px var(--fg);
+  }
+  .onb-presets {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+    gap: 8px;
+  }
+  .onb-preset {
+    display: grid;
+    align-content: start;
+    gap: 4px;
+    padding: 9px 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-md);
+    text-align: start;
+  }
+  .onb-preset[aria-pressed="true"] {
+    border-color: var(--accent-text);
+    background: var(--press);
+  }
+  .onb-preset:hover {
+    background: var(--hover);
+  }
+  .onb-preset > span, .onb-launch-list li {
+    display: flex;
+    align-items: start;
+    gap: 8px;
+  }
+  .onb-preset > span {
     font-weight: 600;
     color: var(--fg);
   }
-  .onb-check {
-    flex: none;
+  .onb-launch-list {
     display: grid;
-    place-content: center;
-    width: 20px;
-    height: 20px;
-    margin-top: 1px;
-    border-radius: var(--r-pill);
-    border: 1.5px solid var(--fg-3);
-    color: var(--on-accent);
+    gap: 7px;
+    padding: 10px 12px;
+    background: var(--hover);
+    border-radius: var(--r-lg);
   }
-  .onb-card[aria-pressed="true"] .onb-check {
-    border-color: var(--accent);
-    background: var(--accent);
+  .onb-launch-list svg, .onb-options > summary svg, .onb-preset svg {
+    flex: none;
+    margin-top: 2px;
+    color: var(--accent-text);
   }
-
-  /* The tour's bubble, under the island tile that lends it `--tour`. */
-  .menu.onb-tour {
-    position-anchor: --tour;
-    position-area: block-end;
-    position-try-fallbacks: flip-block;
-    width: min(300px, calc(100vw - 16px));
-    min-width: 0;
-    margin: 10px 0;
-    padding: 14px 16px;
+  .onb-actions {
     display: flex;
-    flex-direction: column;
-    gap: 4px;
-    transform-origin: top center;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  @media (max-width: 440px) {
+    .onb-dialog > .dlg-head, .onb-progress, .onb-dialog > .dlg-body, .onb-foot {
+      padding-inline: 12px;
+    }
   }
 }

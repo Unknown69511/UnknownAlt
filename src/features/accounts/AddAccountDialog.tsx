@@ -284,7 +284,10 @@ export function AddAccountDialog({ open, startOn = "login", firstRun = false, gr
   const secret = { autoComplete: "off", autoCorrect: "off", autoCapitalize: "off", spellCheck: false } as const;
 
   return (
-    <Dialog open={open} onClose={onClose} title={t("accounts.add.dialogTitle")} width={520}>
+    <Dialog open={open} onClose={() => {
+      if (waiting) void api.accountLoginCancel().catch(() => {});
+      onClose();
+    }} title={t("accounts.add.dialogTitle")} width={520}>
       <div className="dlg-body flex flex-col items-start gap-3 pb-1">
         <p className="-mt-1 text-[13px] text-fg-3">{t("accounts.add.staysHere")}</p>
         {showAdvanced && (

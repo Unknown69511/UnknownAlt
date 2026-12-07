@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { signal } from "../../ui/signal";
 
 /** The QA team's build (`build-installer.ps1 -Qa`): the first-run setup replays every time UnknownAlt starts. */
@@ -26,6 +27,20 @@ export function markSeenThisRun() {
  * finished or skipped, and only while there are no accounts (someone upgrading never sees it). */
 export function opensOnItsOwn(qa: boolean, onboarded: boolean, accounts: number, seen: boolean) {
   return qa ? !seen : !onboarded && accounts === 0;
+}
+
+/** Wait for the splash and the real account list before deciding whether to open. */
+export function useOnboardingOpen(ready: boolean, onboarded: boolean, accounts: number) {
+  const [open, setOpen] = useState(false);
+  const [checked, setChecked] = useState(false);
+  useEffect(() => {
+    if (!ready || checked) return;
+    setChecked(true);
+    if (!opensOnItsOwn(QA, onboarded, accounts, seenThisRun())) return;
+    if (QA) markSeenThisRun();
+    setOpen(true);
+  }, [ready, checked, onboarded, accounts]);
+  return [open, setOpen] as const;
 }
 
 /** Settings › About's "Start again": the shell opens the setup. */

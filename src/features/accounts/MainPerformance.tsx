@@ -38,7 +38,7 @@ function facts({ fps, graphics, priority }: Pick<MainTuning, "fps" | "graphics" 
   ];
 }
 
-export function MainPerformance({ accountId }: { accountId: number }) {
+export function MainPerformance({ accountId, profilesOnly = false }: { accountId: number; profilesOnly?: boolean }) {
   const qc = useQueryClient();
   const queryKey = ["mainClientPrefs", accountId];
   const query = useQuery({ queryKey, queryFn: () => api.mainPrefs(accountId), staleTime: Infinity });
@@ -64,6 +64,7 @@ export function MainPerformance({ accountId }: { accountId: number }) {
   };
   return <>
     <MainControlCard icon="gauge" title={t("mainSections.performance")} description={t("mainSections.performanceHint")}>
+    {!profilesOnly && <>
     <div className="flex flex-wrap justify-between items-center gap-3">
       {settings && <div className="flex flex-wrap items-center gap-2 text-sm">
         <span>{t("mainLauncher.smartPriority")}</span>
@@ -72,16 +73,17 @@ export function MainPerformance({ accountId }: { accountId: number }) {
       </div>}
     </div>
     <p className="text-sm text-fg-2">{t("mainProfiles.smartHint")}</p>
+    </>}
     {!settings ? query.isError ? <Button size="md" className="self-start" onClick={() => void query.refetch()}>{t("common.tryAgain")}</Button> : <p role="status">{t("common.loading")}</p> : (
       <div className="perf-presets">
-        {profiles.map((p) => <PerformanceCard key={p.id} title={t(p.title)} description={t(p.description)}
+        {(profilesOnly ? profiles.slice(0, 3) : profiles).map((p) => <PerformanceCard key={p.id} title={t(p.title)} description={t(p.description)}
           facts={facts("fps" in p ? p : settings.custom)} active={settings.profile === p.id} disabled={save.isPending}
           onPick={() => { save.reset(); setDraft({ ...settings, profile: p.id }); }} />)}
       </div>
     )}
 
     </MainControlCard>
-    {liveFields && <div className="grid items-start gap-3 lg:grid-cols-2">
+    {!profilesOnly && liveFields && <div className="grid items-start gap-3 lg:grid-cols-2">
       <MainControlCard icon="layoutTop" title={t("mainSections.display")} description={t("mainSections.displayHint")}>
         <MainTuningFields {...liveFields} part="display" />
         <details className="border-t border-line pt-2">
