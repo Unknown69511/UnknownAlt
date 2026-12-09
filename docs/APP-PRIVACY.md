@@ -31,6 +31,6 @@ webhook you supply. Optional Rich Presence shares the game or managed-client
 status you choose through your local Discord client. Review these settings
 before enabling either integration.
 
-Support is available through the [UnknownALT project](https://github.com/Unknown69511/UnknownAlt/issues).
+For community help, use the [UnknownALT Discord](https://discord.gg/DUarVgasg6). Report reproducible bugs through [GitHub Issues](https://github.com/Unknown69511/UnknownAlt/issues).
 Share only information needed to describe the issue. Keep account credentials,
 session files and backups private.

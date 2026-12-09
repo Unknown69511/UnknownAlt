@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { QueryClientProvider, useQuery } from "@tanstack/react-query";
+import { DISCORD_INVITE } from "../../app/links";
 import { applyAccent, DEFAULT_ACCENT, GROUNDS } from "../../app/theme";
 import { useNavigationRequests, type Request } from "../../app/navigation";
 import { applyNumberFormat, readNumberFormat, t } from "../../i18n";
@@ -94,7 +95,7 @@ function PortableShell() {
       {([["archive", "Account archive"], ["discover", "Discover"], ["status", "Roblox Status"], ["updates", "Updates"], ["support", "Platform support"], ["settings", t("app.nav.settings")]] as const).map(([item, label]) => (
         <button key={item} className="btn btn-sm" aria-pressed={view === item} onClick={() => setView(item)}>{label}</button>
       ))}
-      <button className="btn btn-sm ml-auto" onClick={() => openUrl("https://discord.gg/8EVsaWTH8S").catch(toastError)}>Discord</button>
+      <button className="btn btn-sm ml-auto" onClick={() => openUrl(DISCORD_INVITE).catch(toastError)}>Discord</button>
     </header>
     {view === "updates" ? <UpdatesPage packageVersion={data?.version ?? "—"} />
       : view === "discover" ? <DiscoverView openGame={game} />

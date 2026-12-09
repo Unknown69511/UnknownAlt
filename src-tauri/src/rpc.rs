@@ -31,7 +31,7 @@ const APP_NAME: &str = "UnknownALT";
 const LOGO_ASSET: &str = "coffee_guy";
 const REGISTERED_APP_ICON: &str = "https://cdn.discordapp.com/app-icons/1577411686770413640/7889a2ef73a4ecaee93d568acc6f97f4.png";
 const WEBSITE: &str = "https://multiblox-studio.pages.dev/tools";
-const INVITE: &str = "https://discord.gg/rPA9Z4H5aB";
+const INVITE: &str = "https://discord.gg/DUarVgasg6";
 const BUTTONS: [(&str, &str); 2] = [("Visit Website", WEBSITE), ("Join Discord", INVITE)];
 /// Discord allows about 5 activity updates per 20 s; one is sent only when it changed.
 const TICK: Duration = Duration::from_secs(5);

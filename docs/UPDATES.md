@@ -12,6 +12,8 @@ Only the configured repository and allowlisted GitHub HTTPS asset storage can se
 
 ## Owner-controlled release process
 
+Start with the [release notes template](RELEASE-NOTES-TEMPLATE.md) for user-facing changes, downloads and community support.
+
 Keep the existing signing private key local and **outside this repository and CI**. Do not generate a replacement casually: installed clients trust the current key.
 
 ```powershell
