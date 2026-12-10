@@ -27,6 +27,8 @@ import { EncryptionRow, MasterPasswordRow, PublicNetworkRow, RecoveryCodeRow } f
 import { ShortcutsTable } from "./rows/shortcuts";
 import { WindowsPerformanceRow } from "./rows/windowsPerformance";
 import { PrivateUpdatesRow } from "../update/PrivateUpdates";
+import { TuneNowRow } from "../performance/Tuner";
+import { LocalMcpActivityRow, LocalMcpGuideRow, LocalMcpRow } from "./rows/localMcp";
 import { AutomaticBackupsRow, SmartQueueRow } from "../management/Management";
 
 /** Settings' rows that draw their own controls, by entry id. */
@@ -63,6 +65,10 @@ const RENDERERS: RowRenderers = {
   exportPreferences: ExportPreferencesRow,
   support: SupportRow,
   privateUpdates: PrivateUpdatesRow,
+  tuneNow: TuneNowRow,
+  localMcpConnection: LocalMcpRow,
+  localMcpActivity: LocalMcpActivityRow,
+  localMcpGuide: LocalMcpGuideRow,
   replayTour: ReplayTourRow,
   vaultActivity: VaultActivityRow,
 };

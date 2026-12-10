@@ -34,6 +34,7 @@ import type { BandwidthStatus } from "./bindings/BandwidthStatus";
 import type { BulkProgress } from "./bindings/BulkProgress";
 import type { BulkRequest } from "./bindings/BulkRequest";
 import type { ClientMetrics } from "./bindings/ClientMetrics";
+import type { TunerStatus } from "./bindings/TunerStatus";
 import type { SystemUsage } from "./bindings/SystemUsage";
 import type { Profile } from "./bindings/Profile";
 import type { Benchmark } from "./bindings/Benchmark";
@@ -379,6 +380,12 @@ export const api = {
   performanceBenchmark: (target?: number) => invoke<Benchmark>("performance_benchmark", { target }),
   /** This PC's specs and about how many clients each preset fits, by specs alone (nothing launched). */
   performanceSpecs: () => invoke<Specs>("performance_specs"),
+  tunerStatus: () => invoke<TunerStatus>("tuner_status"),
+  tunerStart: (accountIds: number[]) => invoke<void>("tuner_start", { accountIds }),
+  tunerCancel: () => invoke<void>("tuner_cancel"),
+  tunerApplySuggestion: (accountIds: number[]) => invoke<number>("tuner_apply_suggestion", { accountIds }),
+  tunerInstallRecorder: () => invoke<void>("tuner_install_recorder"),
+  localMcpConnection: () => invoke<string>("local_mcp_connection"),
   /** Every account, group and favourite. Master mode needs the master password (currentPassword); DPAPI mode shows Windows Hello. */
   backupExport: (path: string, password: string, currentPassword?: string) =>
     invoke<number>("backup_export", { path, password, currentPassword }),
@@ -474,6 +481,7 @@ export const events = {
   /** The client or its versions changed (version check at start and every 30 min, an install). */
   onRobloxClient: (f: (c: RobloxClient) => void): Promise<UnlistenFn> => listen<RobloxClient>("roblox://client", (e) => f(e.payload)),
   onAppUpdate: (f: (u: AppUpdate) => void): Promise<UnlistenFn> => listen<AppUpdate>("app://update", (e) => f(e.payload)),
+  onTunerAlert: (f: (alert: string) => void): Promise<UnlistenFn> => listen<string>("tuner://alert", (e) => f(e.payload)),
   onRobloxInstall: (f: (p: InstallProgress) => void): Promise<UnlistenFn> => listen<InstallProgress>("roblox://install", (e) => f(e.payload)),
   /** Joined or left a Public network (checked every 10 s). */
   onNetwork: (f: (n: NetworkStatus) => void): Promise<UnlistenFn> => listen<NetworkStatus>("app://network", (e) => f(e.payload)),

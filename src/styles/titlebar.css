@@ -52,6 +52,20 @@
     gap: 2px;
     padding-inline-end: 6px;
   }
+  .owned-update {
+    position: relative;
+  }
+  .owned-update[data-available]::after {
+    content: "";
+    position: absolute;
+    inset-block-start: 5px;
+    inset-inline-end: 5px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent-text);
+    box-shadow: 0 0 0 1px var(--ground);
+  }
   .title-sep {
     width: 1px;
     height: 20px;

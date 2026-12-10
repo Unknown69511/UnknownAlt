@@ -62,6 +62,7 @@ export function AccountMenu({ at, account: a, selection, byId, live, canLaunch, 
             !many && canLaunch(a.id) && <MenuItem icon="play" onSelect={() => onLaunch([a.id])}>{t("common.playEllipsis")}</MenuItem>
           )}
           {!many && <MenuItem icon="refresh" onSelect={() => onValidate([a.id])}>{t("accounts.menu.validate")}</MenuItem>}
+          {a.status === "challenged" && <MenuItem icon="lock" onSelect={() => openUrl("https://www.roblox.com/login").catch(toastError)}>{t("accounts.unlockOnRoblox")}</MenuItem>}
           {!inst && <MenuItem icon="signin" onSelect={() => reauthenticate([a.id])}>{t("accounts.detail.signInAgain")}</MenuItem>}
           {!inst && <MenuItem icon="shield" onSelect={() => browseAs(a.id, "my/account#!/security")}>{t("security.signOutOthers")}</MenuItem>}
           <MenuItem icon="globe" onSelect={() => browseAs(a.id)}>{t("accounts.menu.openSession")}</MenuItem>

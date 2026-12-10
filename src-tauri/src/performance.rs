@@ -828,7 +828,7 @@ mod tests {
         use crate::model::{ClientMetrics, SystemUsage};
         let m = |cpu, mb, gpu| ClientMetrics {
             instance_id: String::new(), pid: 1, cpu_pct: Some(cpu), memory_mb: mb, private_mb: mb * 2.0,
-            read_bps: None, write_bps: None, gpu_pct: gpu, gpu_mem_mb: None,
+            read_bps: None, write_bps: None, gpu_pct: gpu, gpu_mem_mb: None, gpu_adapter: None, presented_fps: None, fps_low: None,
         };
         let round = |gpu| Round {
             games: vec![(m(5.0, 1000.0, gpu), true), (m(20.0, 2000.0, Some(30.0)), false)],
@@ -851,7 +851,7 @@ mod tests {
         use crate::model::{ClientMetrics, SystemUsage};
         let m = |cpu| ClientMetrics {
             instance_id: String::new(), pid: 1, cpu_pct: Some(cpu), memory_mb: 500.0, private_mb: 600.0,
-            read_bps: None, write_bps: None, gpu_pct: None, gpu_mem_mb: None,
+            read_bps: None, write_bps: None, gpu_pct: None, gpu_mem_mb: None, gpu_adapter: None, presented_fps: None, fps_low: None,
         };
         // 4 cores: the played client at 50 %, 5 background at 5 %, other apps at 10 %.
         let mut games = vec![(m(50.0), false)];

@@ -11,6 +11,7 @@ import { DUR, riseIn, STAGGER, staggerDelay, Swap, useFlip, useFreshItems } from
 import { friendly, toastError } from "../../ui/Toast";
 import { Counted } from "../accounts/AccountsToolbar";
 import { MainAccountSection } from "../accounts/MainAccountSection";
+import { MainFrameSummary, TunerHomeCard } from "../performance/Tuner";
 import { isRunning, useNow } from "../launch/Running";
 import { AccountTabs } from "./AccountTabs";
 import { cardFlex, ClientCard, clientName, type GripProps } from "./ClientCard";
@@ -340,12 +341,21 @@ export function DashboardView({ accounts, home, onAdd, onImport, onAccounts, onP
   /** Opens Play with this favourite's target and accounts. */
   onPickFavourite?: (f: Favourite) => void;
 }) {
+  const main = accounts.find((account) => account.main);
+  const alts = accounts.filter((account) => !account.main);
+  const tabs = <AccountTabs accounts={alts} home={home} onAdd={onAdd}>
+    {(extra) => <Overview accounts={alts} mainId={main?.id} home={home} extra={extra} onAdd={onAdd} onImport={onImport} onAccounts={onAccounts} onPickFavourite={onPickFavourite} />}
+  </AccountTabs>;
   return (
-    <main className="scroll flex-1 min-w-0 page flex flex-col gap-6">
+    <main className="scroll flex-1 min-w-0 page flex flex-col gap-6 dashboard-tuning">
       <MainAccountSection accounts={accounts} onAdd={onAdd} />
-      <AccountTabs accounts={accounts.filter((a) => !a.main)} home={home} onAdd={onAdd}>
-        {(extra) => <Overview accounts={accounts.filter((a) => !a.main)} mainId={accounts.find((a) => a.main)?.id} home={home} extra={extra} onAdd={onAdd} onImport={onImport} onAccounts={onAccounts} onPickFavourite={onPickFavourite} />}
-      </AccountTabs>
+      {main ? <>
+        <MainFrameSummary />
+        <div className="tuner-dashboard-grid">
+          <div className="min-w-0">{tabs}</div>
+          <TunerHomeCard />
+        </div>
+      </> : tabs}
     </main>
   );
 }

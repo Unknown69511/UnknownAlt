@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, asError, events, type AppUpdate } from "../../api";
 import { qk } from "../../data";
@@ -59,7 +59,7 @@ export function useOwnedUpdate() {
     setStarting(true);
     setFailed(false);
     try {
-      let next = status?.state === "available" ? status : await api.selfUpdateCheck();
+      let next = status && ["available", "ready", "waiting"].includes(status.state) ? status : await api.selfUpdateCheck();
       // The native checker coalesces overlapping startup/hourly/manual checks.
       // Wait for that real result rather than treating "checking" as no update.
       const deadline = Date.now() + 180_000;
@@ -96,38 +96,46 @@ export function useOwnedUpdate() {
 
 export type OwnedUpdateControl = ReturnType<typeof useOwnedUpdate>;
 
-/** Same .wc height, shape, colour and hover treatment as Refresh, with room for a visible label. */
+/** Same icon-button treatment as Refresh, with a marker when a release is ready. */
 export function OwnedUpdateButton({ update }: { update: OwnedUpdateControl }) {
+  const detailsId = useId();
   const { status, busy, checking, failed } = update;
   const version = status?.available;
-  const percent = status?.total && status.total > 0 ? Math.min(100, Math.max(0, Math.floor(status.downloaded * 100 / status.total))) : null;
-  const progress = percent === null ? "" : ` ${percent}%`;
-  const detail = status?.state === "downloading" ? t("updates.downloading", { progress })
-    : status?.state === "verifying" ? t("updates.verifying")
-    : status?.state === "installing" ? t("updates.installing")
-    : status?.state === "preparing" ? t("updates.preparing")
-    : checking ? t("settings.checking")
-    : failed || status?.state === "error" ? t("updates.retry")
-    : version ? t("updates.available", { version }) : t("updates.checkNow");
-  const tooltip = status?.error && !busy ? `${detail} · ${status.error}` : detail;
-  const action = t(!busy && (failed || status?.state === "error") ? "updates.retry" : "updates.action");
+  const detail = checking ? t("settings.checking") : failed ? t("updates.retry") : updateDescription(status);
+  const description = status?.error && !busy ? `${detail} · ${status.error}` : detail;
+  const action = t("updates.action");
 
   return (
     <>
       <button
         type="button"
-        className="wc"
-        style={{ width: "auto", minWidth: "var(--h-md)", display: "inline-flex", alignItems: "center", justifyContent: "center", paddingInline: 9, gap: 6, fontSize: 12, fontWeight: 600 }}
+        className="wc owned-update"
         aria-label={action}
+        aria-describedby={detailsId}
         aria-busy={busy || undefined}
-        data-tip={tooltip}
+        data-tip={action}
+        data-available={!busy && !!version || undefined}
         disabled={busy}
         onClick={update.start}
       >
         <Icon name={busy ? "refresh" : failed || status?.state === "error" ? "alert" : "download"} className={busy ? "spin" : undefined} size={16} />
-        <span>{action}</span>
       </button>
-      <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">{detail}</span>
+      <span id={detailsId} className="sr-only" role="status" aria-live="polite" aria-atomic="true">{description}</span>
     </>
   );
+}
+
+export function updateDescription(status?: AppUpdate) {
+  const percent = status?.total && status.total > 0 ? Math.min(100, Math.max(0, Math.floor(status.downloaded * 100 / status.total))) : null;
+  const progress = percent === null ? "" : ` ${percent}%`;
+  return status?.state === "downloading" ? t("updates.downloading", { progress })
+    : status?.state === "verifying" ? t("updates.verifying")
+    : status?.state === "installing" ? t("updates.installing")
+    : status?.state === "preparing" ? t("updates.preparing")
+    : status?.state === "checking" ? t("settings.checking")
+    : status?.state === "ready" ? t("updates.ready")
+    : status?.state === "waiting" ? t("updates.waiting")
+    : status?.state === "error" ? t("updates.failed")
+    : status?.available ? t("updates.available", { version: status.available })
+    : status?.lastCheckedAt ? t("updates.publicCurrent") : t("updates.checkNow");
 }

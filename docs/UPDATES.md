@@ -8,6 +8,8 @@ Source and installers are public at [Unknown69511/UnknownAlt](https://github.com
 
 Checks run on startup and hourly, including in the tray. **Update** is always visible beside **Refresh**. Clicking checks the release source, reports when no newer version exists, and otherwise runs the existing verified download/install/restart flow. Checks already in progress are awaited. The bounded signed manifest binds `com.unknownalt.desktop`, stable Windows x64, exact owned-repository installer URL, version, size and SHA-256. A P-256/SHA-256 signature in 64-byte IEEE-P1363 encoding covers the compatibility prefix `UnknownAlt update manifest v1\n` followed by exact JSON bytes.
 
+On 1.2.24, click **Update** once to install 1.2.25. Starting with 1.2.25, **Settings → Updates → Install UnknownALT updates automatically** can stage verified downloads in the background. Installation waits until UnknownALT is idle and its managed clients have closed, then restarts. The existing signed update verification and vault recovery still apply.
+
 Only the configured repository and allowlisted GitHub HTTPS asset storage can serve updates. Public downloads still require valid signatures and hashes. A replaced release asset or repository collaborator cannot forge an update without the separate signing key. The original product's feed and key are never trusted.
 
 ## Owner-controlled release process

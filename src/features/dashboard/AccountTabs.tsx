@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type KeyboardEvent, type ReactNode, type SetStateAction } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { api, type AccountSummary, type Instance } from "../../api";
+import { accountSidebarOpen } from "../../app/navigation";
 import { publicBlock, useBulk, useInstances, useMultiStatus, useNetwork, useSettings } from "../../data";
 import { isRtl, t } from "../../i18n";
 import { Disclosure } from "../../ui/Bits";
@@ -148,7 +149,7 @@ export function AccountTabs({ accounts, home, onAdd, children }: { accounts: Acc
   const settings = useSettings().data;
   const network = useNetwork().data;
   const activity = useLaunchActivity();
-  const side = settings?.tabLayout === "side";
+  const side = settings ? accountSidebarOpen(settings) : false;
   const strip = useRef<HTMLDivElement>(null);
   // The selected tab's light: one drop that flows along the strip.
   const tabDrop = useRef<HTMLSpanElement>(null);

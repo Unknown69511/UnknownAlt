@@ -44,6 +44,7 @@ const OFFER_LIFETIME: Duration = Duration::from_secs(120);
 const MAX_MANIFEST: u64 = 128_000;
 pub const MAX_INSTALLER: u64 = 200_000_000;
 const MAX_SIGNATURE: u64 = 4_096;
+const ATTEMPT_KEY: &str = "self_update_last_attempt";
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -110,10 +111,12 @@ fn channel() -> std::result::Result<Option<Channel>, String> {
 
 pub struct SelfUpdater {
     status: Mutex<AppUpdate>,
-    checking: AtomicBool,
+    busy: AtomicBool,
     installing: AtomicBool,
     prepared: Mutex<Option<File>>,
+    staged: Mutex<Option<Staged>>,
     offered: Mutex<Option<(Instant, Release)>>,
+    wakeup: tokio::sync::Notify,
     auth: auth::Auth,
 }
 
@@ -129,18 +132,27 @@ impl SelfUpdater {
         Self {
             status: Mutex::new(AppUpdate {
                 configured, current: CURRENT.into(), available: None, state: state.into(),
-                downloaded: 0, total: None, error,
+                downloaded: 0, total: None, error, last_checked_at: None,
             }),
-            checking: AtomicBool::new(false),
+            busy: AtomicBool::new(false),
             installing: AtomicBool::new(false),
             prepared: Mutex::new(None),
+            staged: Mutex::new(None),
             offered: Mutex::new(None),
+            wakeup: tokio::sync::Notify::new(),
             auth: auth::Auth::default(),
         }
     }
 
     pub fn installing(&self) -> bool {
         self.installing.load(Ordering::SeqCst)
+    }
+
+    pub fn wake(&self) { self.wakeup.notify_one(); }
+
+    fn begin(&self) -> Option<Reset<'_>> {
+        self.busy.compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst).ok()?;
+        Some(Reset(&self.busy))
     }
 }
 
@@ -154,6 +166,7 @@ pub async fn update_auth_poll(app: &AppHandle) -> Result<UpdateAuth> {
 pub fn update_auth_disconnect(s: &App) -> Result<UpdateAuth> {
     let result=auth::disconnect(s)?;
     lock(&s.self_update.offered).take();
+    lock(&s.self_update.staged).take();
     let mut status=lock(&s.self_update.status);
     status.available=None;status.state="idle".into();status.error=None;
     Ok(result)
@@ -189,6 +202,13 @@ pub struct Release {
     pub signature: Vec<u8>,
     pub config: Channel,
     installer_asset_id: Option<u64>,
+}
+
+struct Staged {
+    // Release the read-only pin before removing the staging folder.
+    pinned: File,
+    folder: TempDir,
+    release: Release,
 }
 
 fn invalid(message: impl Into<String>) -> AppError {
@@ -509,6 +529,14 @@ fn executable_checksum(line: &str) -> Option<&str> {
 
 pub fn status(s: &App) -> AppUpdate { lock(&s.self_update.status).clone() }
 
+pub async fn retry_check(app: &AppHandle) -> Result<AppUpdate> {
+    let s = app.state::<App>();
+    if !s.self_update.installing() && !s.self_update.busy.load(Ordering::SeqCst) && status(&s).state == "error" {
+        s.db.set_setting_value(ATTEMPT_KEY, None)?;
+    }
+    check(app).await
+}
+
 fn publish(app: &AppHandle,f: impl FnOnce(&mut AppUpdate)) {
     let s=app.state::<App>();
     let next={let mut state=lock(&s.self_update.status); f(&mut state); state.clone()};
@@ -521,8 +549,8 @@ impl Drop for Reset<'_> { fn drop(&mut self){self.0.store(false,Ordering::SeqCst
 pub async fn check(app: &AppHandle) -> Result<AppUpdate> {
     let s=app.state::<App>();
     if crate::store_package::active() { return Ok(status(&s)); }
-    if s.self_update.installing() || s.self_update.checking.compare_exchange(false,true,Ordering::SeqCst,Ordering::SeqCst).is_err() { return Ok(status(&s)); }
-    let _checking=Reset(&s.self_update.checking);
+    if s.self_update.installing() { return Ok(status(&s)); }
+    let Some(_operation) = s.self_update.begin() else { return Ok(status(&s)); };
     let c=match channel() {
         Ok(Some(c))=>c,
         Ok(None)=>{publish(app,|u|{u.configured=false;u.state="unconfigured".into();u.error=None;});return Ok(status(&s));}
@@ -530,27 +558,34 @@ pub async fn check(app: &AppHandle) -> Result<AppUpdate> {
     };
     publish(app,|u|{u.state="checking".into();u.error=None;});
     let result=latest(&s,&c).await;
-    // A user may start installing the previously offered version while the check was in flight.
-    if s.self_update.installing() { return Ok(status(&s)); }
+    let checked = crate::commands::now_ms();
     match result {
         Ok(release)=>{
             let version = release.as_ref().map(|r| r.version.clone());
+            let mut stage = lock(&s.self_update.staged);
+            if stage.as_ref().is_some_and(|p| release.as_ref().is_none_or(|r| p.release.manifest != r.manifest)) {
+                stage.take();
+            }
+            let ready = stage.as_ref().map(|p| p.release.installer.size);
+            drop(stage);
             *lock(&s.self_update.offered) = release.map(|r| (Instant::now(), r));
-            publish(app,|u|{u.available=version;u.state=if u.available.is_some(){"available"}else{"idle"}.into();u.downloaded=0;u.total=None;u.error=None;});
+            publish(app,|u|{
+                u.last_checked_at = Some(checked);
+                u.available = version;
+                u.state = if ready.is_some() { "ready" } else if u.available.is_some() { "available" } else { "idle" }.into();
+                u.downloaded = ready.unwrap_or(0);
+                u.total = ready;
+                u.error = None;
+            });
+            s.self_update.wake();
             Ok(status(&s))
         }
         Err(e)=>{
             lock(&s.self_update.offered).take();
-            publish(app,|u|{u.state="error".into();u.error=Some(e.message());});
+            publish(app,|u|{u.last_checked_at=Some(checked);u.state="error".into();u.error=Some(e.message());});
             Err(e)
         }
     }
-}
-
-/// The legacy serialized toggle remains readable but no longer gates the owned channel.
-pub fn switched(app: &AppHandle,_on: bool) {
-    let app=app.clone();
-    tauri::async_runtime::spawn(async move {let _=check(&app).await;});
 }
 
 /// Every installed copy checks immediately, then hourly, including while hidden in the tray.
@@ -558,28 +593,95 @@ pub fn spawn(app: AppHandle) {
     if crate::store_package::active() { return; }
     tauri::async_runtime::spawn(async move {
         let mut retry = FIRST_RETRY;
+        let mut next_check = Instant::now();
         loop {
-            let delay = if check(&app).await.is_err() {
-                let delay = retry;
-                retry = (retry * 2).min(CHECK_EVERY);
-                delay
-            } else {
-                retry = FIRST_RETRY;
-                CHECK_EVERY
+            let s = app.state::<App>();
+            if Instant::now() >= next_check {
+                let delay = match check(&app).await {
+                    Ok(u) if u.state == "checking" || matches!(u.state.as_str(), "downloading" | "verifying" | "installing") => Duration::from_secs(5),
+                    Ok(_) => { retry = FIRST_RETRY; CHECK_EVERY }
+                    Err(_) => { let delay = retry; retry = (retry * 2).min(CHECK_EVERY); delay }
+                };
+                next_check = Instant::now() + delay;
+            }
+            let pending = match automatic(&app, &s).await {
+                Ok(pending) => pending,
+                Err(e) => {
+                    failed(&app, &s, &e);
+                    next_check = next_check.min(Instant::now() + FIRST_RETRY);
+                    false
+                }
             };
-            tokio::time::sleep(delay).await;
+            let delay = next_check.saturating_duration_since(Instant::now());
+            tokio::select! {
+                _ = tokio::time::sleep(if pending { delay.min(Duration::from_secs(5)) } else { delay }) => {}
+                _ = s.self_update.wakeup.notified() => {}
+            }
         }
     });
 }
 
 fn idle(s: &App) -> Result<()> {
+    if s.tuner.measuring() { return Err(invalid("Wait for the MAIN Tuner check to finish before updating.")); }
     if s.bulk.any_busy() { return Err(invalid("Wait for the running launch, batch or auto-rejoin to finish, then update UnknownALT.")); }
     if s.update.installing() { return Err(invalid("Wait for Roblox's installer to finish, then update UnknownALT.")); }
     if s.tracker.any_running() { return Err(invalid("Close the running Roblox clients before updating UnknownALT, so their controls and sessions are not interrupted.")); }
     Ok(())
 }
 
-async fn download(app: &AppHandle,release: &Release,path: &Path,progress: &crate::update_progress::Progress) -> Result<File> {
+fn automatic_enabled(s: &App) -> bool {
+    s.db.settings().is_ok_and(|v| v.auto_install_updates)
+}
+
+async fn automatic(app: &AppHandle, s: &App) -> Result<bool> {
+    if !automatic_enabled(s) || s.self_update.installing() || status(s).state == "error" {
+        return Ok(false);
+    }
+    let Some(_operation) = s.self_update.begin() else { return Ok(true); };
+    let already_staged = lock(&s.self_update.staged).is_some();
+    if !already_staged {
+        let release = lock(&s.self_update.offered).as_ref().map(|(_, r)| r.clone());
+        let Some(release) = release else { return Ok(false); };
+        if s.db.setting_value(ATTEMPT_KEY)?.as_deref() == Some(release.version.as_str()) {
+            publish(app, |u| {
+                u.state = "error".into();
+                u.error = Some("The previous installation did not complete. Choose Retry to try this version again.".into());
+            });
+            return Ok(false);
+        }
+        let folder = TempDir(blocking(crate::update_handoff::new_stage).await?);
+        let staged = stage_release(app, release, folder, None).await?;
+        *lock(&s.self_update.staged) = Some(staged);
+        publish(app, |u| u.state = "ready".into());
+    }
+    if !automatic_enabled(s) { return Ok(false); }
+    let busy = auto_waiting(app, s);
+    let state = if busy { "waiting" } else { "ready" };
+    if status(s).state != state { publish(app, |u| u.state = state.into()); }
+    if !may_apply(automatic_enabled(s), busy, s.vault.idle()) { return Ok(true); }
+
+    // This flag and begin_launch's second check prevent a client from starting during handoff.
+    s.self_update.installing.store(true, Ordering::SeqCst);
+    if !may_apply(automatic_enabled(s), auto_waiting(app, s), s.vault.idle()) {
+        s.self_update.installing.store(false, Ordering::SeqCst);
+        return Ok(true);
+    }
+    let staged = lock(&s.self_update.staged).take().ok_or_else(|| invalid("The verified update is no longer staged."))?;
+    let path = staged.folder.0.clone();
+    let progress = blocking(move || crate::update_progress::Progress::start(&path)).await?;
+    apply_staged(app, s, staged, progress).await?;
+    Ok(false)
+}
+
+fn may_apply(enabled: bool, busy: bool, idle: Duration) -> bool {
+    enabled && !busy && idle >= Duration::from_secs(60)
+}
+
+fn auto_waiting(app: &AppHandle, s: &App) -> bool {
+    idle(s).is_err() || crate::webview::browsing(app) || crate::webview::signing_in(app)
+}
+
+async fn download(app: &AppHandle,release: &Release,path: &Path,progress: Option<&crate::update_progress::Progress>) -> Result<File> {
     let s=app.state::<App>();
     let asset = release.installer_asset_id.ok_or_else(|| invalid("The verified installer asset is missing."))?;
     let mut response = release_asset(&s, &release.config, &release.version, &release.installer.file_name, asset, Duration::from_secs(600)).await?;
@@ -594,17 +696,19 @@ async fn download(app: &AppHandle,release: &Release,path: &Path,progress: &crate
         file.write_all(&chunk)?;
         if sent.elapsed()>=Duration::from_millis(200) {
             publish(app,|u|u.downloaded=downloaded);
-            progress.set("downloading",downloaded,release.installer.size);
+            if let Some(progress) = progress { progress.set("downloading",downloaded,release.installer.size); }
             sent=Instant::now();
         }
     }
     file.sync_all()?; drop(file);
     if downloaded!=release.installer.size { return Err(invalid("The UnknownALT installer download was incomplete. Try again.")); }
     publish(app,|u|{u.downloaded=downloaded;u.state="verifying".into();});
-    progress.set("verifying",0,0);
+    if let Some(progress) = progress { progress.set("verifying",0,0); }
     let path=path.to_owned(); let expected_hash=release.installer.sha256.clone(); let size=release.installer.size;
-    let report=progress.reporter();
-    blocking(move || verified_file(&path,&expected_hash,size,|read| report("verifying",read,size))).await
+    let report=progress.map(crate::update_progress::Progress::reporter);
+    blocking(move || verified_file(&path,&expected_hash,size,|read| {
+        if let Some(report) = report.as_ref() { report("verifying",read,size); }
+    })).await
 }
 
 fn verified_file(path: &Path,expected_hash: &str,size: u64,mut report: impl FnMut(u64)) -> Result<File> {
@@ -633,37 +737,62 @@ fn verified_file(path: &Path,expected_hash: &str,size: u64,mut report: impl FnMu
 pub async fn install(app: &AppHandle) -> Result<()> {
     if crate::store_package::active() { return Err(invalid(crate::store_package::UPDATE_NOTICE)); }
     let s=app.state::<App>();
+    let Some(_operation) = s.self_update.begin() else { return Err(invalid("UnknownALT is already checking or preparing an update.")); };
     s.self_update.installing.compare_exchange(false,true,Ordering::SeqCst,Ordering::SeqCst)
         .map_err(|_|invalid("UnknownALT is already preparing an update."))?;
     publish(app, |u| { u.state = "preparing".into(); u.downloaded = 0; u.total = None; u.error = None; });
     let result=run_install(app,&s).await;
     if let Err(e)=&result {
-        s.self_update.installing.store(false,Ordering::SeqCst);
-        publish(app,|u|{u.state="error".into();u.downloaded=0;u.total=None;u.error=Some(e.message());});
-        log::warn!("UnknownALT update was not applied: {}",e.message());
+        failed(app, &s, e);
     }
     result
 }
 
+fn failed(app: &AppHandle, s: &App, error: &AppError) {
+    s.self_update.installing.store(false, Ordering::SeqCst);
+    publish(app,|u|{u.state="error".into();u.downloaded=0;u.total=None;u.error=Some(error.message());});
+    log::warn!("UnknownALT update was not applied: {}", error.message());
+}
+
 async fn run_install(app: &AppHandle,s: &App) -> Result<()> {
     idle(s)?;
+    let staged = lock(&s.self_update.staged).take();
+    if let Some(staged) = staged {
+        let path = staged.folder.0.clone();
+        let progress = blocking(move || crate::update_progress::Progress::start(&path)).await?;
+        return apply_staged(app, s, staged, progress).await;
+    }
     let c=channel().map_err(invalid)?.ok_or_else(||invalid("UnknownALT updates are not connected yet. Configure your release repository and verification key first."))?;
-    let stage=TempDir(blocking(crate::update_handoff::new_stage).await?);
-    let stage_for_window=stage.0.clone();
-    let progress=blocking(move || crate::update_progress::Progress::start(&stage_for_window)).await?;
     let offer = lock(&s.self_update.offered).take().filter(|(checked, _)| checked.elapsed() < OFFER_LIFETIME);
     let release = match offer {
         Some((_, release)) => release,
         None => latest(s, &c).await?.ok_or_else(|| invalid("UnknownALT is already up to date."))?,
     };
+    let folder = TempDir(blocking(crate::update_handoff::new_stage).await?);
+    let path = folder.0.clone();
+    let progress = blocking(move || crate::update_progress::Progress::start(&path)).await?;
+    let staged = stage_release(app, release, folder, Some(&progress)).await?;
+    apply_staged(app, s, staged, progress).await
+}
+
+async fn stage_release(app: &AppHandle,release: Release,folder: TempDir,progress: Option<&crate::update_progress::Progress>) -> Result<Staged> {
     publish(app,|u|{u.available=Some(release.version.clone());u.state="downloading".into();u.downloaded=0;u.total=Some(release.installer.size);u.error=None;});
-    progress.set("downloading",0,release.installer.size);
+    if let Some(progress) = progress { progress.set("downloading",0,release.installer.size); }
     for (name,bytes) in [(MANIFEST_FILE,release.manifest.as_slice()),(SIGNATURE_FILE,release.signature.as_slice())] {
-        let mut f=File::create_new(stage.0.join(name))?; f.write_all(bytes)?; f.sync_all()?;
+        let mut f=File::create_new(folder.0.join(name))?; f.write_all(bytes)?; f.sync_all()?;
     }
-    let installer=stage.0.join(&release.installer.file_name);
-    let pinned=download(app,&release,&installer,&progress).await?;
+    let installer=folder.0.join(&release.installer.file_name);
+    let pinned=download(app,&release,&installer,progress).await?;
+    Ok(Staged { pinned, folder, release })
+}
+
+async fn apply_staged(app: &AppHandle,s: &App,staged: Staged,progress: crate::update_progress::Progress) -> Result<()> {
+    let Staged { pinned, folder: stage, release } = staged;
+    let installer = stage.0.join(&release.installer.file_name);
     idle(s)?;
+    // Persist before backup so a rolled-back, automatically reopened copy cannot enter
+    // an install/recover loop for this version. A later version or explicit Retry can proceed.
+    s.db.set_setting_value(ATTEMPT_KEY, Some(&release.version))?;
     publish(app,|u|u.state="installing".into());
     progress.set("backing-up",0,0);
     let backup_app=app.clone();
@@ -706,6 +835,15 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_,T> { m.lock().unwrap_or_else(|e|e.into
 mod tests {
     use super::*;
     use serde_json::Value;
+
+    #[test]
+    fn staged_automatic_update_only_applies_when_enabled_and_idle() {
+        let idle = Duration::from_secs(60);
+        assert!(may_apply(true, false, idle));
+        assert!(!may_apply(false, false, idle));
+        assert!(!may_apply(true, true, idle));
+        assert!(!may_apply(true, false, idle - Duration::from_millis(1)));
+    }
 
     fn fixture() -> (Channel,Vec<u8>,Vec<u8>) {
         let c=Channel::parse(include_str!("../fixtures/updater/channel.json")).unwrap().unwrap();

@@ -26,26 +26,27 @@ const LISTED: readonly Goal[] = [
   {
     id: "lighter", icon: "gauge", title: "settings.goal.lighter", say: "settings.goal.lighterSay",
     top: ["presets", "bench"],
-    start: ["fpsCap", "lowGraphics", "minimize", "mute"],
+    start: ["tunerMode", "tunerTarget", "frameTelemetry", "tuneNow", "fpsCap", "lowGraphics", "minimize", "mute"],
     tune: ["lighterRendering", "customFlags", "tinyOnLaunch", "adaptive", "fairCap", "loadShield", "highMemoryProtection", "spread", "trim", "memThrottle", "previewFps", "bandwidth"],
     end: ["share"],
     links: [],
   },
   {
     id: "look", icon: "palette", title: "settings.goal.look", say: "settings.goal.lookSay",
-    start: ["theme", "themes", "accent", "language", "seasonalTouches"], tune: ["look", "lookShare", "corners", "background", "density", "tabLayout", "sounds", "motion", "skipSplash", "numberFormat"], links: [],
+    start: ["theme", "themes", "accent", "language", "seasonalTouches"], tune: ["look", "lookShare", "corners", "background", "density", "navigationLayout", "moreToolsDisplay", "sounds", "motion", "skipSplash", "numberFormat"], links: [],
   },
   {
     id: "protect", icon: "shield", title: "settings.goal.protect", say: "settings.goal.protectSay",
     start: ["encryption", "masterPassword", "recoveryCode", "autoLock", "lockPurchases"], tune: ["lockOnSessionLock", "clipboard", "publicNetworks", "vaultActivity", "streamerMode"], links: [],
   },
+  { id: "remote", icon: "terminal", title: "settings.section.remote", say: "mcp.remoteHint", start: ["localMcp", "localMcpConnection", "localMcpActivity", "localMcpGuide"], tune: [], links: [] },
   { id: "data", icon: "database", title: "settings.goal.data", say: "settings.goal.dataSay", start: ["backup"], tune: ["automaticBackups", "automaticBackupSchedule", "exportPreferences", "dataFolder", "cache"], links: [] },
   {
     id: "alerts", icon: "bell", title: "settings.goal.alerts", say: "settings.goal.alertsSay",
-    start: [], tune: [], links: ["presence", "webhook", "ev.crash", "ev.disconnect", "statusSummary", "acct.discordMuted"],
+    start: [], tune: ["tunerAlerts"], links: ["presence", "webhook", "ev.crash", "ev.disconnect", "statusSummary", "acct.discordMuted"],
   },
   { id: "keys", icon: "keyboard", title: "settings.goal.keys", say: "settings.goal.keysSay", start: ["keyToggle", "keyTile", "keyMinimize"], tune: ["keyNextClient", "keyPreviousClient"], links: [], end: ["keys"] },
-  { id: "about", icon: "info", title: "settings.goal.about", say: "settings.goal.aboutSay", start: ["privateUpdates"], tune: ["rolimons", "version", "verifyCopy", "externalHosts", "replayTour", "support"], links: [] },
+  { id: "about", icon: "info", title: "settings.goal.about", say: "settings.goal.aboutSay", start: ["privateUpdates", "autoInstallUpdates"], tune: ["rolimons", "version", "verifyCopy", "externalHosts", "replayTour", "support"], links: [] },
 ];
 
 const placed = new Set(LISTED.flatMap((g) => [...g.start, ...g.tune]));

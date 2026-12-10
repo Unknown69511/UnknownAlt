@@ -239,6 +239,9 @@ async fn attempt(app: &AppHandle, s: &App, r: &Rejoin, user_id: Option<i64>, kil
     let name = account.as_ref().map_or_else(|| tr!("An account"), name_of);
     let rejoin = r.cause == CrashKind::Disconnect;
     let again = if rejoin { "rejoins" } else { "restarts" };
+    if account.as_ref().is_some_and(|a| a.status == crate::model::AccountStatus::Challenged) {
+        return failed(app, account.as_ref(), r.account_id, &name, rejoin, &crate::error::AppError::Challenge);
+    }
     if let Some(why) = crate::network::blocked(s) {
         return Some(why);
     }

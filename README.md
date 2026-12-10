@@ -14,9 +14,15 @@ The GitHub release ships the Windows EXE. The Microsoft Store edition uses a sep
 
 Public builds check for updates without a GitHub account, sign-in, token or publisher credentials. Accounts, sessions, settings and encryption keys stay independent and local to each Windows user. No creator accounts, cookies, passwords, private keys, local databases or personal settings are included in source or release packages.
 
-The app verifies the owner's pinned P-256 signature and installer hash/size. It never uses the original product's feeds or signing key. Checks run on startup and hourly. **Update** stays visible beside **Refresh**: clicking checks for a release, tells you when you are up to date, and installs a verified newer version when available. The owner reviews and signs releases locally; CI builds unsigned candidates and never receives the private signing key or publishes automatically. See [updates and publication](docs/UPDATES.md).
+The app verifies the owner's pinned P-256 signature and installer hash and size. Checks run on startup and hourly. The top-bar update icon checks for a release and installs a verified newer version when available. Settings → Updates also offers optional background downloads and automatic installation after a minute of app inactivity, once managed clients and sign-ins have closed. The owner reviews and signs public releases locally. See [updates and publication](docs/UPDATES.md).
 
 Public read access does not grant repository write access. The owner invites collaborators only by exact approved GitHub username. Private-only 1.1.3 clients need one manual installation of the public 1.1.4 or newer bootstrap to switch channels; existing encrypted accounts/settings remain compatible.
+
+## MAIN Tuner and local access
+
+In Settings → Performance, enable Windows frame telemetry and install the optional PresentMon recorder. The recorder uses Windows graphics events. Your Windows account needs permission to start performance traces through the Performance Log Users group. Watch records proposed changes in the local log. Auto can temporarily reduce background alt CPU resources and restore them in steps. Find My Limit starts only the selected accounts and records the last measured workload for the chosen target.
+
+Open Settings → Remote → AI agents (MCP) to enable Read or Manage. The How to use MCP guide shows how to copy setup for Codex, VS Code, Claude Code, or another Streamable HTTP client on the same PC. The copied configuration includes a private session token. Copy a fresh setup when UnknownALT restarts or when you switch MCP off and back on. Read exposes account labels, managed client status and recent local activity. Manage adds focus, minimize and restore for eligible windows. View activity shows recent tool calls and their outcomes.
 
 ## Windows locations
 

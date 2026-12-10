@@ -97,7 +97,7 @@ let settings: Settings = {
   adaptive: { enabled: false, background: { cpuCap: 25, eco: true, trimEveryMin: null, affinity: null } }, bandwidthKbps: 0,
   antiAfk: { enabled: false, intervalMin: 15 },
   discord: { crash: true, hang: true, memRestart: true, disconnect: true, restart: true, breaker: true, batchDone: true, launch: false, signIn: true, throttle: false, update: true, pc: false, statusEveryMin: 0, dailyReport: false, ping: "", pingLevel: "urgent" },
-  autoUpdate: false, selfUpdate: true, tabLayout: "top", discordPresence: true, discordRpc: { look: "default", image: "logo" }, onlineCount: true, restartEveryH: 0, closeAfterH: 0, signInWatch: true, toggleHotkey: "", tileHotkey: "", minimizeHotkey: "", minimizeOnLaunch: false, microWidth: 320, microHeight: 240, tinyOnLaunch: false, panicHotkey: "", cleanLogs: false, fpsCap: 0, lowGraphics: true, skipSplash: false, protectMain: true, muteOnLaunch: false, windowLayout: "off", layoutMonitor: "", keepSpots: false, lighterRendering: true, renderFlags: { msaa: "x1", texture: "lowest", mode: "default", graySky: false, noGrass: true, lowestFrm: true, pauseVoxelizer: false },
+  autoUpdate: false, selfUpdate: true, autoInstallUpdates: false, tunerMode: "watch", tunerTarget: "balanced", tunerAlerts: false, frameTelemetry: false, localMcp: "off", tabLayout: "top", navigationLayout: "top", sidebarAccountsOpen: true, moreToolsDisplay: "auto", discordPresence: true, discordRpc: { look: "default", image: "logo" }, onlineCount: true, restartEveryH: 0, closeAfterH: 0, signInWatch: true, toggleHotkey: "", tileHotkey: "", minimizeHotkey: "", minimizeOnLaunch: false, microWidth: 320, microHeight: 240, tinyOnLaunch: false, panicHotkey: "", cleanLogs: false, fpsCap: 0, lowGraphics: true, skipSplash: false, protectMain: true, muteOnLaunch: false, windowLayout: "off", layoutMonitor: "", keepSpots: false, lighterRendering: true, renderFlags: { msaa: "x1", texture: "lowest", mode: "default", graySky: false, noGrass: true, lowestFrm: true, pauseVoxelizer: false },
   askBrowserLinks: false, customFlags: {}, customFlagsScope: "global", lockPurchases: true, rolimonsValues: false,
   allowPublicNetworks: true, language: "", modsOn: true, modsAck: false, onboarded: false,
 };
@@ -140,6 +140,7 @@ let appUpdate: AppUpdate = {
   downloaded: 0,
   total: null,
   error: null,
+  lastCheckedAt: null,
 };
 /** The fake vault's Discord webhook (the real one is encrypted; the UI only ever sees its id's end). */
 /** `roblox_install` runs: launches and a second install are refused, as in Rust. */
@@ -170,6 +171,9 @@ function fakeMetrics() {
       writeBps: age < 2 ? null : 5_000 + 60_000 * wave(9),
       gpuPct: age < 2 ? null : 1 + 6 * wave(11),
       gpuMemMb: 190 + 40 * wave(29),
+      gpuAdapter: null,
+      presentedFps: null,
+      fpsLow: null,
     };
   });
 }
@@ -230,7 +234,7 @@ const instancesChanged = () => {
 };
 const multiStatus = (): MultiInstanceStatus => {
   const blockedBy = strangerRunning ? [9120] : [];
-  const message = strangerRunning ? "A regular Roblox window is using this Windows session. This launch was blocked to protect its sign-in."
+  const message = strangerRunning ? "A regular Roblox Player window is open in this Windows session. Close it and try again to protect its sign-in."
     : !lockHeld && instances.some((i) => i.state !== "exited") ? "An UnknownALT-managed Roblox client is already running with the single-client lock."
     : null;
   return { enabled: settings.multiInstance, active: lockHeld, protectSharedLogin: settings.protectSharedLogin, blockedBy, message };
@@ -1380,6 +1384,21 @@ async function handle(cmd: string, args: Args): Promise<unknown> {
     }
     case "instances_metrics":
       return fakeMetrics();
+    case "tuner_status":
+      return { recorderInstalled: false, collector: settings.frameTelemetry ? "notInstalled" : "off",
+        main: null, bottleneck: null, step: 0, capacity: null,
+        trial: { running: false, message: "", completed: 0, total: 0 } };
+    case "local_mcp_connection":
+      if (mcpGuidePreview && settings.localMcp !== "off") {
+        return JSON.stringify({ url: "http://127.0.0.1:52000/mcp", headers: { Authorization: "Bearer EXAMPLE_TOKEN" } });
+      }
+      return fail("invalid", "Local MCP requires the desktop app.");
+    case "tuner_install_recorder":
+    case "tuner_start":
+    case "tuner_apply_suggestion":
+      return fail("invalid", "The desktop app is required for Windows frame capture.");
+    case "tuner_cancel":
+      return null;
     case "system_usage": {
       const m = fakeMetrics();
       return { cpuPct: Math.min(100, 12 + m.reduce((n, x) => n + (x.cpuPct ?? 0), 0)), memUsedMb: 7000 + m.reduce((n, x) => n + x.privateMb, 0), memTotalMb: 32_768 };
@@ -1569,7 +1588,7 @@ async function handle(cmd: string, args: Args): Promise<unknown> {
     case "update_auth_start":
     case "update_auth_poll":
     case "update_auth_disconnect":
-      return { configured: false, connected: false, login: null, state: "unconfigured", userCode: null, verificationUri: null, expiresAt: null, pollAfterMs: null, error: null };
+      return { configured: previewConfigured, connected: false, login: null, state: previewConfigured ? "public" : "unconfigured", userCode: null, verificationUri: null, expiresAt: null, pollAfterMs: null, error: null };
     case "update_health_ready":
       return null;
     case "self_update_install": {
@@ -1780,6 +1799,19 @@ async function handle(cmd: string, args: Args): Promise<unknown> {
 //   ?mods=none  no mods yet  ?mods=bootstrapper  the last launch skipped them (a bootstrapper)
 //   (?splash=1 replays the splash: Splash.tsx; ?rm=1 reduces motion: ui/motion/reduced.ts)
 const preview = new URLSearchParams(location.search);
+const mcpGuidePreview = import.meta.env.DEV && preview.has("mcpGuide");
+if (mcpGuidePreview) {
+  accounts = accounts.slice(0, 2).map((account, i) => ({
+    ...account,
+    alias: i === 0 ? "Demo Main" : "Demo Alt",
+    displayName: i === 0 ? "Demo Main" : "Demo Alt",
+    username: i === 0 ? "demo_main" : "demo_alt",
+  }));
+  settings.seasonalTouches = "off";
+  strangerRunning = false;
+  lockHeld = true;
+  logLine(3, "UnknownAlt::mcp_local", "Local MCP: clients completed", false);
+}
 let publicNetwork = false;
 if (preview.has("locked")) vault.locked = true;
 // A first start: nothing saved yet, Windows protection; the setup opens after the splash.
@@ -1824,3 +1856,6 @@ if (preview.get("scenario") === "busy") {
 
 mockWindows("main");
 mockIPC((cmd, args) => handle(cmd, (args ?? {}) as Args), { shouldMockEvents: true });
+if (mcpGuidePreview) {
+  for (const id of [1, 2]) track(id, 9000 + id, { kind: "place", placeId: 1818, launchData: null }, 1818, false);
+}

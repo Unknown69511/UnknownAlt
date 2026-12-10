@@ -8,14 +8,14 @@ import { afterStartup, dropStartupNotices } from "./startup";
 
 export const categories = {
   friends: "Friend requests", game: "Game updates", app: "UnknownALT updates", announcements: "Roblox announcements",
-  outages: "Roblox outages", crashes: "Client crashes", disconnects: "Disconnects", watch: "Watchlist alerts",
+  outages: "Roblox outages", crashes: "Client crashes", disconnects: "Disconnects", watch: "Watchlist alerts", tuner: "MAIN Tuner",
 } as const;
 export type Category = keyof typeof categories;
 type Target = Pick<Request, "view" | "game" | "bulletin">;
 type Notice = { id: string; key: string; type: Category; text: string; at: number; target: Target; read: boolean };
 type State = { options: Record<Category, boolean>; history: Notice[] };
 const storageKey = "UnknownAlt.notifications.v1";
-const defaults = { friends: false, game: true, app: true, announcements: false, outages: false, crashes: true, disconnects: true, watch: false };
+const defaults = { friends: false, game: true, app: true, announcements: false, outages: false, crashes: true, disconnects: true, watch: false, tuner: true };
 function initial(): State {
   try {
     const existing = JSON.parse(readStored(storageKey) ?? "null") as State | null;
@@ -66,7 +66,7 @@ function deliver(type: Category, key: string, text: string, target: Target) {
   if (!state.options[type] || state.history.some((notice) => notice.key === key && notice.type === type)) return;
   const item = { id: crypto.randomUUID(), key, type, text: text.slice(0, 240), target, at: Date.now(), read: false };
   save({ ...state, history: [item, ...state.history].slice(0, 100) });
-  if (isMainGaming() && type !== "crashes" && type !== "disconnects" && type !== "outages") return;
+  if (isMainGaming() && type !== "crashes" && type !== "disconnects" && type !== "outages" && type !== "tuner") return;
   const popup = () => toast(item.text, "ok", false, "notification", () => openNotice(item.id));
   if (document.visibilityState === "visible" && document.hasFocus()) popup();
   else void api.nativeNotification(item.id, categories[type], item.text).catch(() => {

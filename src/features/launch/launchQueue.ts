@@ -49,7 +49,10 @@ const failText = (e: unknown) => {
 
 /** Toasts why a launch failed, in words for the common cases; a cancelled one stays quiet. */
 export function launchFailed(e: unknown) {
-  if (asError(e).kind !== "cancelled") toast(failText(e), "error");
+  const { kind } = asError(e);
+  // Native launch guards report a changed desktop state as an invalid launch.
+  if (kind === "invalid") void queryClient.invalidateQueries({ queryKey: qk.multi });
+  if (kind !== "cancelled") toast(failText(e), "error");
 }
 
 /** Where a launch goes: a known target, or a draft (parsed again if it hasn't caught up, its

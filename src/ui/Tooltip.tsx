@@ -23,6 +23,16 @@ export function TooltipHost() {
       lentTo?.style.removeProperty("anchor-name");
       lentTo = null;
     };
+    const updateText = (el: HTMLElement) => {
+      text.textContent = el.dataset.tip ?? "";
+      kbd.textContent = el.dataset.tipKbd ?? "";
+      kbd.hidden = !el.dataset.tipKbd;
+    };
+    // A focused toggle can change its label without moving the pointer or taking focus again.
+    const tipChanges = new MutationObserver(() => {
+      if (current?.dataset.tip) updateText(current);
+      else hide();
+    });
 
     const show = (el: HTMLElement) => {
       if (!el.isConnected || !el.dataset.tip) return;
@@ -37,9 +47,9 @@ export function TooltipHost() {
       }
       tip.style.setProperty("position-anchor", lent ? "--tip" : own);
       tip.dataset.side = el.dataset.tipSide ?? "bottom";
-      text.textContent = el.dataset.tip;
-      kbd.textContent = el.dataset.tipKbd ?? "";
-      kbd.hidden = !el.dataset.tipKbd;
+      updateText(el);
+      tipChanges.disconnect();
+      tipChanges.observe(el, { attributes: true, attributeFilter: ["data-tip", "data-tip-kbd"] });
       if (!open()) tip.showPopover();
       flow();
     };
@@ -65,6 +75,7 @@ export function TooltipHost() {
     const hide = () => {
       clearTimeout(timer);
       current = null;
+      tipChanges.disconnect();
       if (open()) {
         remember();
         tip.hidePopover();
@@ -90,7 +101,11 @@ export function TooltipHost() {
     };
     const focus = (e: FocusEvent) => {
       const el = target(e);
-      if (el?.matches(":focus-visible")) show(el);
+      if (!el?.matches(":focus-visible")) return;
+      // Native menus can restore focus while their popover is still opening or closing.
+      requestAnimationFrame(() => {
+        if (tip.isConnected && el.contains(document.activeElement) && el.matches(":focus-visible")) show(el);
+      });
     };
     const blur = (e: FocusEvent) => target(e) === current && hide();
     const key = (e: KeyboardEvent) => e.key === "Escape" && hide();

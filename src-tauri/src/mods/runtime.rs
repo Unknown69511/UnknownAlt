@@ -42,6 +42,36 @@ pub fn last() -> Option<ModsLast> {
     LAST.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
+/// Retire confirmed, app-owned client copies at startup. Any Roblox process, including
+/// an unreadable one, postpones the sweep. Keep unmarked folders for manual inspection.
+pub fn sweep_stale() {
+    use std::os::windows::fs::MetadataExt;
+    let Ok(_launch) = crate::launcher::client_settings::LOCK.try_lock() else { return; };
+    if !crate::instances::process::roblox_processes().is_empty() || !crate::instances::process::unreadable_roblox_pids().is_empty() {
+        return;
+    }
+    let root = super::root().join("runtime");
+    let plain_dir = |path: &Path| std::fs::symlink_metadata(path)
+        .is_ok_and(|m| m.is_dir() && m.file_attributes() & 0x400 == 0);
+    if !plain_dir(&root) { return; }
+    let Ok(root) = root.canonicalize() else { return; };
+    let Ok(copies) = std::fs::read_dir(&root) else { return; };
+    for entry in copies.flatten() {
+        let path = entry.path();
+        let Some(name) = path.file_name().and_then(|v| v.to_str()) else { continue; };
+        if uuid::Uuid::parse_str(name).is_err() || !plain_dir(&path) { continue; }
+        let Ok(path) = path.canonicalize() else { continue; };
+        if path.parent() != Some(&root) { continue; }
+        let marker = path.join(MARKER);
+        let Ok(meta) = std::fs::symlink_metadata(&marker) else { continue; };
+        if !meta.is_file() || meta.file_attributes() & 0x400 != 0 || meta.len() > 65_536
+            || meta.modified().ok().and_then(|t| t.elapsed().ok()).is_none_or(|age| age.as_secs() < 86_400) { continue; }
+        if std::fs::read(&marker).ok().and_then(|data| serde_json::from_slice::<Marker>(&data).ok()).is_some() {
+            let _ = std::fs::remove_dir_all(&path);
+        }
+    }
+}
+
 fn set_last(l: ModsLast) {
     *LAST.lock().unwrap_or_else(|e| e.into_inner()) = Some(l);
 }

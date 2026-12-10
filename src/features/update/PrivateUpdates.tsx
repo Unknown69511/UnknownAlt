@@ -9,6 +9,7 @@ import { Dialog } from "../../ui/Dialog";
 import { friendly } from "../../ui/Toast";
 import { useRow } from "../settings/kit/rowError";
 import { SettingRow } from "../settings/kit/SettingRow";
+import { updateDescription } from "./OwnedUpdate";
 
 // Never open a provider address or arbitrary URL received through a status payload.
 const GITHUB_DEVICE_URL = "https://github.com/login/device";
@@ -18,6 +19,7 @@ function PrivateUpdateControls() {
   const row = useRow();
   const query = useQuery({ queryKey: qk.updateAuth, queryFn: api.updateAuthStatus, retry: false, staleTime: 0, refetchOnWindowFocus: true });
   const auth = query.data;
+  const update = useQuery({ queryKey: qk.appUpdate, queryFn: api.selfUpdateStatus, retry: false }).data;
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -91,18 +93,26 @@ function PrivateUpdateControls() {
     : auth.state === "pending" ? t("updates.privatePending")
     : auth.error ?? t("updates.privateDisconnected");
 
+  const checking = ["checking", "preparing", "downloading", "verifying", "installing"].includes(update?.state ?? "");
   return (
     <>
       <span className="text-[13px] text-fg-3" role="status">{status}</span>
-      {auth?.state === "public" ? (
-        <Button size="md" disabled={busy} onClick={() => {
+      {auth?.state === "public" ? <>
+        {update && <div className="text-[13px] text-fg-2" role="status">
+          <div>{updateDescription(update)}</div>
+          {update.lastCheckedAt != null && <div className="text-fg-3">{t("updates.lastCheck", {
+            time: new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(update.lastCheckedAt),
+          })}</div>}
+          {update.error && <div className="text-err">{update.error}</div>}
+        </div>}
+        <Button size="md" disabled={busy || checking} onClick={() => {
           setBusy(true); row.setError(null); row.setResult(null);
           void api.selfUpdateCheck().then((next) => {
             qc.setQueryData(qk.appUpdate, next);
-            row.setResult(t(next.available ? "updates.action" : "updates.publicCurrent"));
+            row.setResult(null);
           }).catch(row.fail).finally(() => setBusy(false));
-        }}>{t("updates.checkNow")}</Button>
-      ) : auth?.configured && (auth.connected ? (
+        }}>{t(update?.state === "error" ? "updates.retry" : "updates.checkNow")}</Button>
+      </> : auth?.configured && (auth.connected ? (
         <Button size="md" disabled={busy} onClick={() => void disconnect()}>{t("updates.disconnect")}</Button>
       ) : (
         <Button size="md" disabled={busy} onClick={() => auth.state === "pending" ? setOpen(true) : void start()}>

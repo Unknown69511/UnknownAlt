@@ -19,6 +19,7 @@ import { useRow } from "../settings/kit/rowError";
 import { SettingRow, type RowRenderers } from "../settings/kit/SettingRow";
 import { BandwidthRow } from "./BandwidthRow";
 import { benchApplied, ForThisPc } from "./ForThisPc";
+import { useTuner } from "./Tuner";
 import { FpsRow } from "./FpsControl";
 import { FlagsDialog } from "./FlagsDialog";
 import { FACTS_SHOWN, isApplied, named, ownCaps, PRESETS, recommend, type Preset } from "./presets";
@@ -243,6 +244,7 @@ export function PresetsPanel({ block }: { block?: string }) {
   const using = active ? t("performance.using", { name: t(active.label) }) : t("performance.custom");
   // By specs alone: rough, but there before any client runs. Until it answers, the cards are as they were.
   const specs = useQuery({ queryKey: ["specs"], queryFn: api.performanceSpecs, staleTime: 5 * 60_000 }).data;
+  const capacity = useTuner().data?.capacity;
   const want = Math.max(1, accounts.filter((a) => a.status === "valid").length);
   const pick = specs && recommend(specs.rooms, want, specs.integrated);
   const fitOf = (id: string) => {
@@ -268,6 +270,9 @@ export function PresetsPanel({ block }: { block?: string }) {
           <PresetCard key={p.id} preset={p} active={p === active} fit={fitOf(p.id)} recommended={p.id === pick} onPick={() => open(p.profile)} />
         ))}
       </div>
+      {capacity && <p className="meta">{t("tuner.capacity", {
+        n: fmtNum(capacity.alts), target: t(capacity.target === "strict" ? "tuner.strict" : capacity.target === "relaxed" ? "tuner.relaxed" : "tuner.balanced"),
+      })}</p>}
       {specs && (
         <p className="meta">
           {[t("performance.bench.pc", { cores: fmtNum(specs.threads), gb: gb(specs.ramMb) }), specs.cpu, specs.gpu && t("performance.specs.gpu", { gpu: specs.gpu, gb: gb(specs.vramMb) })].filter(Boolean).join(" · ")}

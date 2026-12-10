@@ -1,6 +1,14 @@
 import { isRtl } from "../i18n";
 import unknownAltIcon from "../assets/UnknownALT-icon.png";
 
+const navigationTiles = (
+  <g fill="currentColor" stroke="none">
+    <rect x="1.25" y="6.25" width="3.5" height="3.5" rx="0.85" />
+    <rect x="6.25" y="6.25" width="3.5" height="3.5" rx="0.85" />
+    <rect x="11.25" y="6.25" width="3.5" height="3.5" rx="0.85" />
+  </g>
+);
+
 // 16px outline icons: 1.5px strokes with round caps and joins, one consistent set. Dots are drawn as
 // zero-length strokes (round caps make them circles).
 const paths = {
@@ -36,6 +44,8 @@ const paths = {
   upload: <path d="M8 10.5v-8M4.8 5.7 8 2.5l3.2 3.2M2.5 13.5h11" />,
   signin: <path d="M9.5 2.5h2.7a1.3 1.3 0 0 1 1.3 1.3v8.4a1.3 1.3 0 0 1-1.3 1.3H9.5M2.5 8h7.2M7 5l3 3-3 3" />,
   chevron: <path d="M4 6l4 4 4-4" />,
+  chevronsLeft: <path d="m7 4-4 4 4 4m6-8-4 4 4 4" />,
+  chevronsRight: <path d="m3 4 4 4-4 4m6-8 4 4-4 4" />,
   monitor: <path d="M1.5 8.6h2.6L5.8 4l3 8 1.7-3.4h4" />,
   chart: <path d="M2.3 2.5v11h11.4M5 10l2.5-3.2 2.3 1.4L13 4.5" />,
   bell: <><path d="M4 11.5V7a4 4 0 0 1 8 0v4.5l1 1H3z" /><path d="M6.5 14.2h3" /></>,
@@ -72,8 +82,9 @@ const paths = {
   alert: <><path d="M7.1 2.9a1 1 0 0 1 1.8 0l5 9.2a1 1 0 0 1-.9 1.4H3a1 1 0 0 1-.9-1.4z" /><path d="M8 6.6v3M8 11.4h.01" /></>,
   stop: <rect x="3.5" y="3.5" width="9" height="9" rx="2" />,
   minimize: <path d="M6.4 2.6v3.8H2.6M9.6 2.6v3.8h3.8M6.4 13.4V9.6H2.6M9.6 13.4V9.6h3.8" />,
-  layoutSide: <><rect x="1.8" y="2.8" width="12.4" height="10.4" rx="2" /><path d="M6 2.8v10.4" /></>,
   layoutTop: <><rect x="1.8" y="2.8" width="12.4" height="10.4" rx="2" /><path d="M1.8 6.4h12.4" /></>,
+  navigationTop: navigationTiles,
+  navigationSide: <g transform="rotate(90 8 8)">{navigationTiles}</g>,
   back: <path d="M10 3.5 5.5 8l4.5 4.5" />,
   clock: <><circle cx="8" cy="8" r="6" /><path d="M8 4.8V8l2.2 1.4" /></>,
   // Discord's mark (a brand glyph, filled; drawn on 24 units and scaled to 16).

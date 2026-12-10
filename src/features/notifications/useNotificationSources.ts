@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api, events, type AccountSummary, type AppUpdate } from "../../api";
 import { useCrashes, useInstances } from "../../data";
+import { t } from "../../i18n";
 import { useAnnouncementFeed } from "../update/UpdatesPage";
 import { notify, openNotice, useNotifications } from "./store";
 import { useMainGaming } from "../accounts/mainPlayActivity";
@@ -23,6 +24,15 @@ export function useNotificationSources(accounts: AccountSummary[] | undefined, s
     const unlisten = events.onNotificationOpen(openNotice);
     void unlisten.catch(() => {});
     return () => { void unlisten.then((remove) => remove()).catch(() => {}); };
+  }, []);
+  useEffect(() => {
+    const unlisten = events.onTunerAlert((kind) => {
+      if (kind === "complete" || kind === "stutter") {
+        notify("tuner", `${kind}:${kind === "complete" ? Date.now() : Math.floor(Date.now() / 300_000)}`,
+          t(kind === "complete" ? "tuner.alertComplete" : "tuner.alertStutter"), { view: "settings" });
+      }
+    });
+    return () => { void unlisten.then(remove => remove()).catch(() => {}); };
   }, []);
   useEffect(() => {
     dropStartupNotices("notice:app:");

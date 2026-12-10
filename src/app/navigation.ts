@@ -2,7 +2,17 @@ import { useEffect } from "react";
 import type { Key } from "../i18n";
 import type { IconName } from "../ui/Icon";
 import type { SettingsArea } from "../features/settings/areas";
-import type { LaunchTarget } from "../api";
+import type { LaunchTarget, Settings } from "../api";
+import type { NavigationLayout } from "../bindings/NavigationLayout";
+
+export const NAVIGATION_LAYOUTS: readonly { value: NavigationLayout; label: Key }[] = [
+  { value: "top", label: "settings.navigationTop" },
+  { value: "sidebar", label: "settings.navigationSidebar" },
+];
+
+export function accountSidebarOpen(settings: Settings, layout = settings.navigationLayout) {
+  return layout === "sidebar" ? settings.sidebarAccountsOpen : settings.tabLayout === "side";
+}
 
 export type View = "mainAccount" | "dashboard" | "accounts" | "launch" | "browse" | "servers" | "monitor" | "discord" | "mods" | "crashes" | "debug" | "settings" | "farm" | "updates" | "discover" | "status";
 

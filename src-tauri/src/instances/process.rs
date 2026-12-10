@@ -18,8 +18,8 @@ use windows::Win32::System::Threading::{
     PROCESS_SYNCHRONIZE, PROCESS_TERMINATE, QueryFullProcessImageNameW, TerminateProcess, WaitForSingleObject,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GW_OWNER, GetForegroundWindow, GetWindow, GetWindowThreadProcessId, IsHungAppWindow, IsIconic, IsWindow, IsWindowVisible,
-    PostMessageW, WM_CLOSE,
+    EnumWindows, GWL_EXSTYLE, GW_OWNER, GetForegroundWindow, GetWindow, GetWindowLongW, GetWindowThreadProcessId, IsHungAppWindow,
+    IsIconic, IsWindow, IsWindowVisible, PostMessageW, WM_CLOSE, WS_EX_TOOLWINDOW,
 };
 use windows::core::{BOOL, Owned};
 
@@ -90,15 +90,73 @@ pub fn unreadable_roblox_pids() -> Vec<u32> {
     out
 }
 
-/// Filter session conflicts to the Windows desktop that shares this login storage.
-pub(crate) fn in_current_session(pid: u32) -> bool {
+fn session_id(pid: u32) -> Option<u32> {
     use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
-    let (mut ours, mut other) = (0, 0);
-    unsafe {
-        ProcessIdToSessionId(std::process::id(), &mut ours).is_err()
-            || ProcessIdToSessionId(pid, &mut other).is_err()
-            || ours == other
+    let mut id = 0;
+    unsafe { ProcessIdToSessionId(pid, &mut id) }.ok()?;
+    Some(id)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PlayerWindow {
+    Open,
+    Minimized,
+    NoGameWindow,
+}
+
+pub(crate) struct DesktopPlayer {
+    pub pid: u32,
+    pub window: PlayerWindow,
+}
+
+/// Conflicts require a live Player in this session. Roblox can leave a tray-only copy with
+/// exactly the same image name after its game closes. A new check must see today's windows.
+pub(crate) fn desktop_players(managed: impl Fn(&ProcInfo) -> bool) -> Vec<DesktopPlayer> {
+    let Some(session) = session_id(std::process::id()) else { return Vec::new(); };
+    let players: Vec<_> = roblox_processes().into_iter().filter(|p| !managed(p)).collect();
+    if players.is_empty() {
+        return Vec::new();
     }
+    let windows = all_windows();
+    players.iter().filter_map(|player| {
+        let handles = windows.get(&player.pid).map_or(&[][..], Vec::as_slice);
+        desktop_player(player, session, handles)
+    }).collect()
+}
+
+fn desktop_player(candidate: &ProcInfo, session: u32, windows: &[isize]) -> Option<DesktopPlayer> {
+    let pid = candidate.pid;
+    let handle = open(pid, PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE)?;
+    if session_id(pid) != Some(session)
+        || started(*handle) != Some(candidate.start_time)
+        || !image_path(*handle)?.file_name()?.eq_ignore_ascii_case(CLIENT_EXE)
+    {
+        return None;
+    }
+    let window = windows.iter().find_map(|&window| {
+        let window = HWND(window as _);
+        let mut owner = 0;
+        // An HWND can close or change owners after EnumWindows captured it.
+        unsafe {
+            GetWindowThreadProcessId(window, Some(&raw mut owner));
+            if owner != pid || GetWindow(window, GW_OWNER).is_ok()
+                || GetWindowLongW(window, GWL_EXSTYLE) as u32 & WS_EX_TOOLWINDOW.0 != 0
+            {
+                return None;
+            }
+            if IsIconic(window).as_bool() {
+                Some(PlayerWindow::Minimized)
+            } else {
+                IsWindowVisible(window).as_bool().then_some(PlayerWindow::Open)
+            }
+        }
+    }).unwrap_or(PlayerWindow::NoGameWindow);
+    if (window == PlayerWindow::NoGameWindow && has_tray_command_line(*handle))
+        || started(*handle) != Some(candidate.start_time)
+    {
+        return None;
+    }
+    Some(DesktopPlayer { pid, window })
 }
 
 /// Roblox's own helper executables that can inherit or hold `ROBLOX_singletonEvent` even after
@@ -171,11 +229,14 @@ fn has_tray_arg(line: &[u16]) -> bool {
 
 /// Query the specific tray argument without retaining the command line or sign-in ticket.
 fn launched_to_tray(pid: u32) -> bool {
+    open(pid, PROCESS_QUERY_LIMITED_INFORMATION).is_some_and(|handle| has_tray_command_line(*handle))
+}
+
+fn has_tray_command_line(handle: HANDLE) -> bool {
     const CLASS: u32 = 60;
-    let Some(handle) = open(pid, PROCESS_QUERY_LIMITED_INFORMATION) else { return false };
     let mut len = 0;
     // SAFETY: size query, only the local length may be written.
-    unsafe { NtQueryInformationProcess(*handle, CLASS, std::ptr::null_mut(), 0, &mut len) };
+    unsafe { NtQueryInformationProcess(handle, CLASS, std::ptr::null_mut(), 0, &mut len) };
     if (len as usize) < size_of::<ProcessCommandLine>() || len > 128 * 1024 {
         return false;
     }
@@ -183,7 +244,7 @@ fn launched_to_tray(pid: u32) -> bool {
     // SAFETY: the buffer is aligned and holds at least len bytes. The resulting view is
     // bounds-checked before reading and wiped by Zeroizing when this function returns.
     unsafe {
-        if NtQueryInformationProcess(*handle, CLASS, bytes.as_mut_ptr().cast(), len, &mut len) < 0 {
+        if NtQueryInformationProcess(handle, CLASS, bytes.as_mut_ptr().cast(), len, &mut len) < 0 {
             return false;
         }
         let result = &*bytes.as_ptr().cast::<ProcessCommandLine>();
@@ -237,10 +298,14 @@ pub fn start_time(pid: u32) -> Option<u64> {
 /// The executable a running process was started from; None if it is gone or can't be read.
 pub fn exe_path(pid: u32) -> Option<std::path::PathBuf> {
     let h = open(pid, PROCESS_QUERY_LIMITED_INFORMATION)?;
+    image_path(*h)
+}
+
+fn image_path(h: HANDLE) -> Option<std::path::PathBuf> {
     let mut buf = [0u16; 1024];
     let mut len = buf.len() as u32;
     // SAFETY: `h` is a live handle with PROCESS_QUERY_LIMITED_INFORMATION; `buf` holds `len` u16s.
-    unsafe { QueryFullProcessImageNameW(*h, PROCESS_NAME_WIN32, windows::core::PWSTR(buf.as_mut_ptr()), &mut len) }.ok()?;
+    unsafe { QueryFullProcessImageNameW(h, PROCESS_NAME_WIN32, windows::core::PWSTR(buf.as_mut_ptr()), &mut len) }.ok()?;
     Some(String::from_utf16_lossy(&buf[..len as usize]).into())
 }
 
@@ -586,5 +651,119 @@ mod tests {
         assert!(!is_named(&utf16("RobloxPlayerBeta.exe.bak"), CLIENT_EXE));
         assert!(is_named(&utf16("RobloxPlayerInstaller.exe\0"), INSTALLER_EXE));
         let _ = installer_running();
+    }
+
+    #[test]
+    fn desktop_player_fixture() {
+        use std::io::{Read, Write};
+        use windows::Win32::UI::WindowsAndMessaging::{
+            CreateWindowExW, DestroyWindow, SW_SHOWMINNOACTIVE, ShowWindow, WINDOW_EX_STYLE, WS_OVERLAPPEDWINDOW,
+        };
+        use windows::core::w;
+
+        let Some(mode) = std::env::var_os("UNKNOWNALT_DESKTOP_PLAYER_FIXTURE") else { return; };
+        let window = if mode == "no-window" {
+            None
+        } else {
+            let style = if mode == "tray" { WS_EX_TOOLWINDOW } else { WINDOW_EX_STYLE(0) };
+            let window = unsafe {
+                CreateWindowExW(style, w!("STATIC"), w!("UnknownALT launch guard test"), WS_OVERLAPPEDWINDOW,
+                    0, 0, 240, 120, None, None, None, None).unwrap()
+            };
+            if mode == "minimized" {
+                let _ = unsafe { ShowWindow(window, SW_SHOWMINNOACTIVE) };
+                assert!(unsafe { IsIconic(window) }.as_bool());
+            }
+            Some(window)
+        };
+        println!("UNKNOWNALT_DESKTOP_PLAYER_READY");
+        std::io::stdout().flush().unwrap();
+        let _ = std::io::stdin().read(&mut [0u8; 1]);
+        if let Some(window) = window {
+            unsafe { DestroyWindow(window) }.unwrap();
+        }
+    }
+
+    #[test]
+    fn desktop_guard_checks_live_identity_and_minimized_games() {
+        use std::io::{BufRead, BufReader};
+
+        struct Fixtures {
+            dir: PathBuf,
+            children: Vec<Child>,
+        }
+        impl Drop for Fixtures {
+            fn drop(&mut self) {
+                for child in &mut self.children {
+                    let _ = child.stdin.take();
+                    let _ = child.wait();
+                }
+                for exe in [CLIENT_EXE, "RobloxStudioBeta.exe", INSTALLER_EXE] {
+                    let _ = std::fs::remove_file(self.dir.join(exe));
+                }
+                let _ = std::fs::remove_dir(&self.dir);
+            }
+        }
+        impl Fixtures {
+            fn start(&mut self, exe: &str, mode: &str, tray: bool) -> ProcInfo {
+                let path = self.dir.join(exe);
+                if !path.exists() {
+                    std::fs::copy(std::env::current_exe().unwrap(), &path).unwrap();
+                }
+                let mut command = Command::new(path);
+                command.args(["--exact", "instances::process::tests::desktop_player_fixture", "--nocapture"]);
+                if tray {
+                    command.args(["--", "--launch-to-tray"]);
+                }
+                let mut child = command
+                    .env("UNKNOWNALT_DESKTOP_PLAYER_FIXTURE", mode)
+                    .stdin(Stdio::piped())
+                    .stdout(Stdio::piped())
+                    .creation_flags(CREATE_NO_WINDOW)
+                    .spawn().unwrap();
+                let pid = child.id();
+                let output = child.stdout.take().unwrap();
+                self.children.push(child);
+                let (send, ready) = std::sync::mpsc::channel();
+                std::thread::spawn(move || {
+                    for line in BufReader::new(output).lines().map_while(std::result::Result::ok) {
+                        if line == "UNKNOWNALT_DESKTOP_PLAYER_READY" {
+                            let _ = send.send(());
+                        }
+                    }
+                });
+                ready.recv_timeout(Duration::from_secs(8)).expect("fixture window did not start");
+                ProcInfo { pid, start_time: start_time(pid).unwrap() }
+            }
+        }
+
+        let dir = std::env::temp_dir().join(format!("UnknownALT-desktop-fixture-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir(&dir).unwrap();
+        let mut fixtures = Fixtures { dir, children: Vec::new() };
+        let tray = fixtures.start(CLIENT_EXE, "tray", true);
+        let studio = fixtures.start("RobloxStudioBeta.exe", "minimized", false);
+        let updater = fixtures.start(INSTALLER_EXE, "minimized", false);
+        let window_state = |p: &ProcInfo| desktop_players(|_| false).into_iter().find(|c| c.pid == p.pid).map(|c| c.window);
+        assert_eq!(window_state(&tray), None, "Player left in the tray after closing");
+        assert_eq!(window_state(&studio), None, "Studio is not Player");
+        assert_eq!(window_state(&updater), None, "the updater is not Player");
+
+        let regular = fixtures.start(CLIENT_EXE, "minimized", true);
+        assert_eq!(window_state(&regular), Some(PlayerWindow::Minimized), "a minimized game still owns a real window");
+        assert!(!desktop_players(|p| *p == regular).iter().any(|c| c.pid == regular.pid), "managed client");
+        assert!(desktop_players(|p| p.pid == regular.pid && p.start_time == regular.start_time + 1)
+            .iter().any(|c| c.pid == regular.pid), "a stale managed identity does not exempt another client");
+        let windows = all_windows();
+        let handles = windows.get(&regular.pid).unwrap();
+        assert!(desktop_player(&regular, session_id(regular.pid).unwrap() ^ 1, handles).is_none(), "another session");
+        assert!(desktop_player(&ProcInfo { start_time: regular.start_time + 1, ..regular.clone() },
+            session_id(regular.pid).unwrap(), handles).is_none(), "stale snapshot identity");
+
+        // Retain the process handle while the just-closed game may still appear in Windows' list.
+        let child = fixtures.children.last_mut().unwrap();
+        let _ = child.stdin.take();
+        assert!(child.wait().unwrap().success());
+        assert_eq!(window_state(&regular), None, "immediate retry after closing");
+        assert!(desktop_player(&regular, session_id(std::process::id()).unwrap(), handles).is_none());
     }
 }

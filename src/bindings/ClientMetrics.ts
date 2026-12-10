@@ -27,4 +27,4 @@ gpuPct: number | null,
 /**
  * Dedicated GPU memory, MB (None when Windows can't say).
  */
-gpuMemMb: number | null, };
+gpuMemMb: number | null, gpuAdapter: string | null, presentedFps: number | null, fpsLow: number | null, };

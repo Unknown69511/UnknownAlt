@@ -86,8 +86,7 @@ const RailRow = memo(function RailRow({ id, account: a, open, state, status, rea
  * An account's row opens its tab there, as the strip's + does; × (or Delete) closes it, and a ring
  * says "Play with N" will start it. One Tab stop: the arrows move, Alt and the arrows reorder.
  * `onHome`: Home is on screen, the only place a row is the current one. */
-export function AccountRail({ width, accounts, instances, home, onHome, onOpen, onAdd }: {
-  width: number;
+export function AccountRail({ accounts, instances, home, onHome, onOpen, onAdd }: {
   accounts: AccountSummary[];
   instances: Instance[];
   home: HomeTabs;
@@ -143,7 +142,7 @@ export function AccountRail({ width, accounts, instances, home, onHome, onOpen, 
   };
 
   return (
-    <nav aria-label={t("dashboard.tabs.label")} style={{ width }} className="rail home-rail" data-compact={compact || undefined}>
+    <nav aria-label={t("dashboard.tabs.label")} className="rail home-rail" data-compact={compact || undefined}>
       <div className="flex-none p-2">
         <Input
           leading="search"

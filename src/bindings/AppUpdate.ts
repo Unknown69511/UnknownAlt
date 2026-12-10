@@ -7,4 +7,4 @@ export type AppUpdate = { configured: boolean, current: string,
 /**
  * The newer version (`x.y.z`); None when up to date or not checked yet.
  */
-available: string | null, state: "unconfigured" | "idle" | "checking" | "available" | "preparing" | "downloading" | "verifying" | "installing" | "error", downloaded: number, total: number | null, error: string | null, };
+available: string | null, state: "unconfigured" | "idle" | "checking" | "available" | "preparing" | "downloading" | "verifying" | "ready" | "waiting" | "installing" | "error", downloaded: number, total: number | null, error: string | null, lastCheckedAt: number | null, };

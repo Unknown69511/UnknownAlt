@@ -42,7 +42,7 @@ export function useMultiToggle(onStatus?: (s: MultiInstanceStatus) => void, onEr
 
 /** Explains a desktop conflict without offering to close someone else's game. */
 export function MultiNotice({ wanted, replaces, className = "" }: { wanted: boolean; replaces?: boolean; className?: string }) {
-  const status = useMultiStatus().data;
+  const { data: status, isFetching, refetch } = useMultiStatus();
   const { toggle, dialog } = useMultiToggle();
   if (!status) return null;
   const external = status.blockedBy.length > 0;
@@ -53,9 +53,13 @@ export function MultiNotice({ wanted, replaces, className = "" }: { wanted: bool
       <p role="status" className="flex-[1_1_320px] min-w-0">
         {status.message ?? t("launch.multi.needText")}
       </p>
-      {!external && <button className="btn btn-sm" onClick={() => toggle(true)}>
-        {t(status.enabled ? "common.tryAgain" : "launch.multi.turnOn")}
-      </button>}
+      {external || status.enabled ? (
+        <button className="btn btn-sm" disabled={isFetching} onClick={() => void refetch({ throwOnError: true }).catch(toastError)}>
+          {t("common.tryAgain")}
+        </button>
+      ) : (
+        <button className="btn btn-sm" onClick={() => toggle(true)}>{t("launch.multi.turnOn")}</button>
+      )}
     </div>
     {dialog}
   </>;

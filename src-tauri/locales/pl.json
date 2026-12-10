@@ -416,5 +416,9 @@
   "Idle reminders": "Idle reminders",
   "Choose an idle reminder interval from 1 to 19 minutes.": "Choose an idle reminder interval from 1 to 19 minutes.",
   "Windows is locked and local idle reminders are paused. Roblox can disconnect idle clients.": "Windows is locked and local idle reminders are paused. Roblox can disconnect idle clients.",
-  "Idle reminder for {count} Roblox session(s). Return to Roblox if you want to keep playing.": "Idle reminder for {count} Roblox session(s). Return to Roblox if you want to keep playing."
+  "Idle reminder for {count} Roblox session(s). Return to Roblox if you want to keep playing.": "Idle reminder for {count} Roblox session(s). Return to Roblox if you want to keep playing.",
+  "A regular Roblox Player window is open in this Windows session. Close it and try again to protect its sign-in.": "A regular Roblox Player window is open in this Windows session. Close it and try again to protect its sign-in.",
+  "A regular Roblox Player window is minimized in this Windows session. Close the game and try again to protect its sign-in.": "A regular Roblox Player window is minimized in this Windows session. Close the game and try again to protect its sign-in.",
+  "Roblox Player is still running in this Windows session without a game window. Wait for it to finish starting or closing, then try again.": "Roblox Player is still running in this Windows session without a game window. Wait for it to finish starting or closing, then try again.",
+  "Multi-instance is still unavailable. Try again after Roblox finishes opening, updating, or closing.": "Multi-instance is still unavailable. Try again after Roblox finishes opening, updating, or closing."
 }

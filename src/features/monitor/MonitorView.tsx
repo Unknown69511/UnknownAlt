@@ -16,12 +16,13 @@ import { accountName, Avatar, MainBadge } from "../accounts/shared";
 import { LimitsDialog } from "../dashboard/LimitsDialog";
 import { isRunning, STATE_TONE, STATES, uptime, useNow } from "../launch/Running";
 import { mb, NONE, one, pct } from "./format";
+import { frameNumber } from "../performance/Tuner";
 
 /** Samples kept per line: two minutes at one every 2 s, longer when reading them is slow (`metrics`). */
 const KEEP = 60;
 
 type Series = { cpu: number[]; mem: number[] };
-type Col = "cpu" | "memory" | "commit" | "gpu" | "gpuMem" | "read" | "write" | "up" | "restarts";
+type Col = "cpu" | "memory" | "commit" | "gpu" | "gpuMem" | "fps" | "low" | "read" | "write" | "up" | "restarts";
 type Sort = { col: Col; dir: "desc" | "asc" } | null;
 
 function rate(bps: number | null) {
@@ -42,6 +43,8 @@ const SORT_BY: Record<Col, (i: Instance, m?: ClientMetrics) => number | null | u
   commit: (_, m) => m?.privateMb,
   gpu: (_, m) => m?.gpuPct,
   gpuMem: (_, m) => m?.gpuMemMb,
+  fps: (_, m) => m?.presentedFps,
+  low: (_, m) => m?.fpsLow,
   read: (_, m) => m?.readBps,
   write: (_, m) => m?.writeBps,
   up: (i) => -i.startedAt,
@@ -283,6 +286,8 @@ function ClientTable({ running, byInst, hist, accounts, onLimits }: {
             {head("commit", "monitor.commitCol", "monitor.commitHint")}
             {head("gpu", "monitor.gpu", "monitor.gpuHint")}
             {head("gpuMem", "monitor.gpuMem", "monitor.gpuMemoryHint")}
+            {head("fps", "tuner.fps", "tuner.framesHint")}
+            {head("low", "tuner.low")}
             {head("read", "monitor.read")}
             {head("write", "monitor.write")}
             {head("up", "monitor.up")}
@@ -325,8 +330,13 @@ function ClientTable({ running, byInst, hist, accounts, onLimits }: {
                 <td className="mon-num" data-tip={m && t("monitor.commit", { mb: mb(m.privateMb) })}>{cell(m && mb(m.memoryMb))}</td>
                 <td className="mon-trend"><Sparkline values={h?.mem} floor={64} label={t("monitor.memory")} format={mb} /></td>
                 <td className="mon-num">{cell(m && mb(m.privateMb))}</td>
-                <td className="mon-num">{cell(m && pct(m.gpuPct))}</td>
+                <td className="mon-num" data-tip={m?.gpuAdapter ?? undefined}>
+                  {cell(m && pct(m.gpuPct))}
+                  {m?.gpuAdapter && <small className="block truncate max-w-[100px] text-fg-3">{m.gpuAdapter}</small>}
+                </td>
                 <td className="mon-num">{cell(m && mbOr(m.gpuMemMb))}</td>
+                <td className="mon-num">{frameNumber(m?.presentedFps)}</td>
+                <td className="mon-num">{frameNumber(m?.fpsLow)}</td>
                 <td className="mon-num">{cell(m && rate(m.readBps))}</td>
                 <td className="mon-num">{cell(m && rate(m.writeBps))}</td>
                 <td className="mon-num">{cell(uptime(i.startedAt, now))}</td>

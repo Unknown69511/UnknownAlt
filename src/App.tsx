@@ -25,6 +25,7 @@ import { LoadFailed, toast, toastError, Toaster } from "./ui/Toast";
 import { TooltipHost } from "./ui/Tooltip";
 import { useOwnedUpdate } from "./features/update/OwnedUpdate";
 import { ClientManagementBar } from "./features/management/Management";
+import { accountSidebarOpen } from "./app/navigation";
 
 // The start shows the splash or the unlock screen first: the shell (every view) loads alongside,
 // asked for now rather than at unlock.
@@ -64,7 +65,7 @@ function Root() {
   const [lockReason, setLockReason] = useState<LockReason>("start");
   const [islandSlot, setIslandSlot] = useState<HTMLDivElement | null>(null);
   const [bootViewMounted, setBootViewMounted] = useState(false);
-  const [closeAsk, setCloseAsk] = useState(false);
+  const [confirmation, setConfirmation] = useState<"quit" | "lock" | null>(null);
   const manualLockAt = useRef(0);
   const updateHealthReady = useRef(false);
   const v = vault.data;
@@ -98,6 +99,7 @@ function Root() {
   }, [bootViewMounted, v, s, vault.error, settings.error, qc]);
 
   const markLocked = () => {
+    setConfirmation((current) => current === "lock" ? null : current);
     qc.setQueryData<VaultStatus>(qk.vault, (old) => old && { ...old, locked: true });
     for (const queryKey of [qk.accounts, qk.presence, ["info"], qk.favourites, qk.join, qk.privateServers, qk.discord, ["robux"], ["robuxTotals"], qk.values, ["playerValue"], ["activity"]]) qc.removeQueries({ queryKey });
     // A launch kept on show from here (its target can hold a private server's code) goes too. The
@@ -135,7 +137,7 @@ function Root() {
         void qc.invalidateQueries({ queryKey: qk.settings });
       }),
       events.onPlayAgain(() => playAllAgain(qc)),
-      events.onCloseAsk(() => setCloseAsk(true)),
+      events.onCloseAsk(() => setConfirmation("quit")),
       // Errors stay until dismissed: the window may have been hidden in the tray.
       events.onNotice((n) => afterStartup(`native:${n.error}:${n.message}`,
         () => toast(n.message, n.error ? "error" : "ok", n.error, n.error ? "error" : "notification"))),
@@ -182,7 +184,7 @@ function Root() {
       if (e.key === "F5" && unlocked) refresh();
       if (ctrl && k === "l" && unlocked && v?.mode === "master") {
         e.preventDefault();
-        lock();
+        if (confirmation !== "lock") lock();
       }
     };
     // The WebView2 menu (Reload, Inspect) has no place in the app; fields keep theirs.
@@ -205,17 +207,25 @@ function Root() {
       <TitleBar
         focused={focused}
         islandSlot={setIslandSlot}
-        start={<AppMenu unlocked={unlocked} vaultMode={v?.mode} onRefresh={refresh} />}
+        start={<AppMenu
+          unlocked={unlocked}
+          vaultMode={v?.mode}
+          onRefresh={refresh}
+          layout={s?.navigationLayout}
+          onLayoutChange={unlocked ? (navigationLayout) => setSettings.mutate({ navigationLayout }) : undefined}
+        />}
         tools={
           <TitleTools
             dark={dark}
             onRefresh={unlocked ? refresh : undefined}
             update={update}
             onToggleTheme={s ? () => setSettings.mutate({ theme: dark ? "light" : "dark" }) : undefined}
-            onLock={unlocked && v.mode === "master" ? lock : undefined}
+            onLock={unlocked && v.mode === "master" ? () => setConfirmation("lock") : undefined}
             vaultMode={unlocked ? v.mode : undefined}
-            sideTabs={s?.tabLayout === "side"}
-            onToggleTabs={unlocked && s ? () => setSettings.mutate({ tabLayout: s.tabLayout === "side" ? "top" : "side" }) : undefined}
+            accountsOpen={s && accountSidebarOpen(s)}
+            onToggleAccounts={unlocked && s ? () => setSettings.mutate(s.navigationLayout === "sidebar"
+              ? { sidebarAccountsOpen: !s.sidebarAccountsOpen }
+              : { tabLayout: s.tabLayout === "side" ? "top" : "side" }) : undefined}
           />
         }
       />
@@ -240,7 +250,7 @@ function Root() {
       )}
       {/* A new recovery code no flow is showing (a recovered unlock, a lock mid-flow): up here because it must outlive what made it, as the old code is void by now. Never while locked: it would open the vault for whoever comes by. */}
       <RecoveryCodeHost unlocked={unlocked} />
-      <CloseAskDialog open={closeAsk} onClose={() => setCloseAsk(false)} />
+      <AppConfirmation action={confirmation} onClose={() => setConfirmation(null)} onLock={lock} />
     </div>
   );
 }
@@ -254,20 +264,28 @@ function StartupReady({ onReady }: { onReady: (ready: boolean) => void }) {
   return null;
 }
 
-/** Closing the window while UnknownAlt looks after running clients (rejoin, restart, anti-AFK, Discord):
- * quitting stops all of it, so it asks. Esc or × keeps the window open. */
-function CloseAskDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+/** Closing while clients are running and using the manual vault button share the same confirmation. */
+function AppConfirmation({ action, onClose, onLock }: { action: "quit" | "lock" | null; onClose: () => void; onLock: () => void }) {
   const textId = useId();
-  const answer = (f: () => Promise<void>) => {
+  const locking = action === "lock";
+  const answer = async (run: () => Promise<void> | void) => {
     onClose();
-    f().catch(toastError);
+    try {
+      await run();
+    } catch (error) {
+      toastError(error);
+    }
   };
   return (
-    <Dialog open={open} onClose={onClose} title={t("app.closeAsk.title")} width={440} describedBy={textId}>
-      <div id={textId} className="dlg-body text-fg-2">{t("app.closeAsk.text")}</div>
+    <Dialog open={action !== null} onClose={onClose} title={t(locking ? "app.lockAsk.title" : "app.closeAsk.title")} width={440} describedBy={textId}>
+      <div id={textId} className="dlg-body text-fg-2">{t(locking ? "app.lockAsk.text" : "app.closeAsk.text")}</div>
       <div className="dlg-foot">
-        <button type="button" className="btn btn-danger" onClick={() => answer(api.appQuit)}>{t("app.closeAsk.quit")}</button>
-        <button type="button" className="btn btn-primary" onClick={() => answer(api.windowToTray)} data-autofocus>{t("app.closeAsk.keep")}</button>
+        <button type="button" className="btn btn-danger" onClick={() => void answer(locking ? onLock : api.appQuit)}>
+          {t(locking ? "app.lockAsk.confirm" : "app.closeAsk.quit")}
+        </button>
+        <button type="button" className="btn btn-primary" onClick={locking ? onClose : () => void answer(api.windowToTray)} data-autofocus>
+          {t(locking ? "common.cancel" : "app.closeAsk.keep")}
+        </button>
       </div>
     </Dialog>
   );

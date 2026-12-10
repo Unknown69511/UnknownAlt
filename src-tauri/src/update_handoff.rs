@@ -120,15 +120,14 @@ fn canonical(path: &Path) -> Result<PathBuf> {
 
 fn private_dir(path: &Path) -> Result<()> {
     regular_dir(path)?;
-    let user = std::env::var("USERNAME").map_err(|_| invalid("Windows could not identify the update folder owner."))?;
-    if user.is_empty() { return Err(invalid("Windows could not identify the update folder owner.")); }
+    let sid = crate::self_update::auth::current_user_sid()?;
     let icacls=system32()?.join("icacls.exe");
     // Remove pre-existing explicit grants as well as inheritance. A precreated staging
     // root must not retain another user's write access after a successful grant command.
     let reset=Command::new(&icacls).arg(path).arg("/reset").creation_flags(NO_WINDOW).output()?;
     if !reset.status.success() {return Err(invalid("UnknownALT could not secure its update folder. Nothing was installed."));}
     let result = Command::new(icacls).arg(path)
-        .args(["/inheritance:r", "/grant:r", &format!("{user}:(OI)(CI)F"), "*S-1-5-18:(OI)(CI)F", "*S-1-5-32-544:(OI)(CI)F"])
+        .args(["/inheritance:r", "/grant:r", &format!("*{sid}:(OI)(CI)F"), "*S-1-5-18:(OI)(CI)F", "*S-1-5-32-544:(OI)(CI)F"])
         .creation_flags(NO_WINDOW).output()?;
     if !result.status.success() { return Err(invalid("UnknownALT could not secure its update folder. Nothing was installed.")); }
     Ok(())

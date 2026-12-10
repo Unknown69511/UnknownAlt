@@ -1,8 +1,10 @@
 import { useState } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import type { VaultMode } from "../api";
+import type { NavigationLayout } from "../bindings/NavigationLayout";
 import { useOnline, useSettings } from "../data";
 import { fmtNum, t } from "../i18n";
+import { IconButton } from "../ui/Button";
 import { Icon, Logo } from "../ui/Icon";
 import { MenuItem, MenuSeparator, Popover, useAnchor } from "../ui/Popover";
 import { toastError } from "../ui/Toast";
@@ -14,10 +16,12 @@ import { DISCORD_INVITE } from "./links";
 /** The logo and name, as the app's own menu: the vault's state, the community and the keys
  * that used to sit in the sidebar's foot. While locked, only what needs no vault. Beside it, how
  * many use UnknownAlt now while that's on, then a Discord button: the community one click away. */
-export function AppMenu({ unlocked, vaultMode, onRefresh }: {
+export function AppMenu({ unlocked, vaultMode, onRefresh, layout, onLayoutChange }: {
   unlocked: boolean;
   vaultMode?: VaultMode;
   onRefresh: () => void;
+  layout?: NavigationLayout;
+  onLayoutChange?: (layout: NavigationLayout) => void;
 }) {
   const anchor = useAnchor();
   const [open, setOpen] = useState(false);
@@ -29,6 +33,8 @@ export function AppMenu({ unlocked, vaultMode, onRefresh }: {
   const compact = (v: number) => fmtNum(v, { notation: "compact", maximumFractionDigits: 1 });
   const counts = [n !== null && t("app.onlineNow", { count: n }), playing !== null && t("app.playingNow", { count: playing })].filter(Boolean).join(" · ");
   const id = "app-menu";
+  const sidebar = layout === "sidebar";
+  const nextLayout = sidebar ? "top" : "sidebar";
   return (
     <>
       <button type="button" className="app-menu-btn" popoverTarget={id} style={anchor.style} aria-label="UnknownALT" aria-haspopup="menu" aria-expanded={open}>
@@ -55,6 +61,11 @@ export function AppMenu({ unlocked, vaultMode, onRefresh }: {
       <button type="button" className="wc" aria-label={t("app.joinDiscord")} data-tip={t("app.joinDiscord")} onClick={() => openUrl(DISCORD_INVITE).catch(toastError)}>
         <Icon name="discord" size={16} />
       </button>
+      {onLayoutChange && (
+        <IconButton icon={sidebar ? "navigationSide" : "navigationTop"} data-layout={sidebar ? "sidebar" : "top"}
+          label={t("ui.switchNavigationLayout", { layout: t(sidebar ? "settings.navigationTop" : "settings.navigationSidebar") })}
+          onClick={() => onLayoutChange(nextLayout)} />
+      )}
       <Popover id={id} anchor={anchor.name} placement="below-start" role="menu" label="UnknownALT" onToggle={setOpen} className="w-[260px]">
         <div className="flex items-center gap-2 px-2.5 pt-1.5 pb-2 text-[13px] text-fg-3" title={!unlocked ? t("vault.title") : vaultMode === "master" ? t("app.vaultUnlockedMaster") : t("app.vaultUnlockedDpapi")}>
           <Icon name="lock" size={14} />

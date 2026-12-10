@@ -1088,11 +1088,23 @@ fn cookie_header(cookie: &Secret) -> Result<HeaderValue> {
 /// Maps a final non-2xx answer. Never quotes the body: it may echo what was sent.
 fn classify(status: StatusCode, headers: &HeaderMap, body: &[u8]) -> AppError {
     match status {
+        StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN if account_locked(body) => AppError::Challenge,
         StatusCode::UNAUTHORIZED if error_code(body) == Some((9002, 2)) => AppError::BoundSessionRequired,
         StatusCode::UNAUTHORIZED => AppError::CookieInvalid,
         StatusCode::FORBIDDEN if headers.contains_key(CHALLENGE) => AppError::Challenge,
         s => AppError::Roblox(format!("HTTP {}", s.as_u16())),
     }
+}
+
+/// Only accept an explicit lock from Roblox's structured error, never a generic 403.
+fn account_locked(body: &[u8]) -> bool {
+    let Ok(value) = serde_json::from_slice::<Value>(body) else { return false; };
+    let error = value.get("errors").and_then(|items| items.get(0)).unwrap_or(&value);
+    error.get("message").and_then(Value::as_str).is_some_and(|message| {
+        let message = message.trim().trim_end_matches('.');
+        ["Account is locked", "User account is locked", "This account is locked", "Your account is locked"]
+            .iter().any(|known| message.eq_ignore_ascii_case(known))
+    })
 }
 
 /// `(code, subcode)` of `{errors:[{..}]}` or a flat `{code, ..}` body. Bare strings,

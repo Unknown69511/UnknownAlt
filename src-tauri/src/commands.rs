@@ -19,7 +19,7 @@ pub fn now_ms() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
 }
 
-fn accounts_changed(app: &AppHandle) {
+pub(crate) fn accounts_changed(app: &AppHandle) {
     let _ = app.emit("accounts://changed", ());
 }
 
@@ -547,6 +547,9 @@ pub(crate) async fn validate_accounts(app: &AppHandle, s: &App, ids: Option<Vec<
         let now = now_ms();
         let was = s.db.account(id).ok().map(|a| a.status);
         let stored = match s.api.authenticated_user(id, &cookie).await {
+            // A session lookup can succeed while the launch endpoint still requires verification.
+            // A fresh Roblox sign-in replaces the challenged session and clears its launch hold.
+            Ok((u, _)) if u.id == user_id && was == Some(AccountStatus::Challenged) => continue,
             Ok((u, _)) if u.id == user_id => {
                 s.db.set_status(id, AccountStatus::Valid, now, Some(&u.name), Some(&u.display_name))
             }
@@ -1255,6 +1258,9 @@ pub(crate) async fn launch_tracked(
     if cancelled() {
         return Err(AppError::Cancelled);
     }
+    if s.db.account(account_id)?.status == AccountStatus::Challenged {
+        return Err(AppError::Challenge);
+    }
     // Claimed until the client is tracked, so a launch from another path (rejoin, tray,
     // batch) can't start the same account meanwhile.
     let Some(_claim) = s.tracker.claim(account_id) else {
@@ -1433,7 +1439,7 @@ pub async fn online_ping(s: State<'_, App>) -> Result<Option<crate::online::Onli
 /// Checks only the embedded UnknownALT owner's signed release channel.
 #[tauri::command]
 pub async fn self_update_check(app: AppHandle) -> Result<AppUpdate> {
-    crate::self_update::check(&app).await
+    crate::self_update::retry_check(&app).await
 }
 
 /// Downloads, verifies and hands off an owned UnknownALT release for a graceful restart.
@@ -2427,23 +2433,32 @@ pub async fn instance_move(
     Ok(launch_tracked(&app, &s, inst.account_id, target, None, fps_cap.or(inst.fps_cap), false, s.tracker.favourite(&inst.id)).await?.0)
 }
 
-pub(crate) fn desktop_conflicts(s: &App) -> Vec<u32> {
+pub(crate) fn desktop_conflicts(s: &App) -> Vec<crate::instances::process::DesktopPlayer> {
     use crate::instances::process;
     let known = s.tracker.clients();
-    let mut outside: Vec<u32> = process::roblox_processes().into_iter()
-        .filter(|p| !known.iter().any(|(_, pid, time, _)| (*pid, *time) == (p.pid, p.start_time)))
-        .map(|p| p.pid).chain(process::unreadable_roblox_pids())
-        .filter(|pid| process::in_current_session(*pid)).collect();
-    outside.sort_unstable();
-    outside.dedup();
-    outside
+    process::desktop_players(|p| known.iter().any(|(_, pid, time, _)| (*pid, *time) == (p.pid, p.start_time)))
 }
 
-const DESKTOP_CONFLICT: &str = "A regular Roblox window is using this Windows session. This launch was blocked to protect its sign-in.";
+fn desktop_conflict_message(players: &[crate::instances::process::DesktopPlayer]) -> Option<String> {
+    use crate::instances::process::PlayerWindow;
+    let window = players.iter().map(|p| p.window).min_by_key(|state| match state {
+        PlayerWindow::Open => 0,
+        PlayerWindow::Minimized => 1,
+        PlayerWindow::NoGameWindow => 2,
+    })?;
+    Some(match window {
+        PlayerWindow::Open => tr!("A regular Roblox Player window is open in this Windows session. Close it and try again to protect its sign-in."),
+        PlayerWindow::Minimized => tr!("A regular Roblox Player window is minimized in this Windows session. Close the game and try again to protect its sign-in."),
+        PlayerWindow::NoGameWindow => tr!("Roblox Player is still running in this Windows session without a game window. Wait for it to finish starting or closing, then try again."),
+    })
+}
+
 const MANAGED_CONFLICT: &str = "An UnknownALT-managed Roblox client is already running with the single-client lock. Keep that game open, or exit it yourself before starting another client.";
 
 pub(crate) fn check_client_sessions(s: &App, account_id: i64) -> Result<()> {
-    if !desktop_conflicts(s).is_empty() { return Err(AppError::Busy(DESKTOP_CONFLICT.into())); }
+    if let Some(message) = desktop_conflict_message(&desktop_conflicts(s)) {
+        return Err(AppError::Busy(message));
+    }
     if !s.multi.is_active() && s.tracker.list().iter().any(|i| {
         i.state != InstanceState::Exited && i.account_id != account_id
     }) {
@@ -2454,14 +2469,21 @@ pub(crate) fn check_client_sessions(s: &App, account_id: i64) -> Result<()> {
 
 fn session_status(s: &App, enabled: bool) -> MultiInstanceStatus {
     let outside = desktop_conflicts(s);
-    let mut status = s.multi.status(enabled, true);
-    status.blocked_by = outside;
-    if !status.blocked_by.is_empty() {
-        status.message = Some(DESKTOP_CONFLICT.into());
-    } else if !status.active && s.tracker.any_running() {
-        status.message = Some(MANAGED_CONFLICT.into());
-    }
-    status
+    let active = s.multi.is_active();
+    let message = desktop_conflict_message(&outside).or_else(|| {
+        if active {
+            None
+        } else if s.tracker.any_running() {
+            Some(MANAGED_CONFLICT.into())
+        } else if enabled {
+            Some(tr!("Multi-instance is still unavailable. Try again after Roblox finishes opening, updating, or closing."))
+        } else {
+            None
+        }
+    });
+    let mut blocked_by: Vec<_> = outside.into_iter().map(|p| p.pid).collect();
+    blocked_by.sort_unstable();
+    MultiInstanceStatus { enabled, active, protect_shared_login: true, blocked_by, message }
 }
 
 /// Where `instance_move` sends `inst`: the smallest other public server when `target` is the game
@@ -3005,7 +3027,13 @@ pub fn close_layout_previews(app: &AppHandle) {
 pub async fn instances_metrics(app: AppHandle) -> Result<Vec<ClientMetrics>> {
     blocking(move || {
         let s = app.state::<App>();
-        s.metrics.sample(&s.tracker.clients())
+        s.metrics.sample(&s.tracker.clients()).into_iter().map(|mut client| {
+            if let Some(frames) = s.tuner.frames(&client.instance_id) {
+                client.presented_fps = Some(frames.fps);
+                client.fps_low = frames.low;
+            }
+            client
+        }).collect()
     }).await
 }
 
@@ -3080,8 +3108,7 @@ pub fn instances_clear_ended(app: AppHandle, s: State<'_, App>) {
     instances_changed(&app);
 }
 
-/// Off the main thread: while the lock is wanted but not held, the status may read the system's
-/// handle table (`Multi::status`), and the UI asks every 5 s.
+/// Refreshes the live Player and launch-protection state off the main thread.
 #[tauri::command]
 pub async fn multi_instance_status(app: AppHandle) -> Result<MultiInstanceStatus> {
     blocking(move || {
@@ -3537,7 +3564,7 @@ pub async fn export_preferences(s: State<'_, App>, path: String) -> Result<()> {
     let value = serde_json::to_value(&settings).map_err(|e| AppError::Internal(e.to_string()))?;
     let settings: serde_json::Map<String, serde_json::Value> = [
         "theme", "look", "accent", "numberFormat", "density", "corners", "backgroundDim",
-        "backgroundMotion", "seasonalTouches", "tabLayout", "language", "skipSplash",
+        "backgroundMotion", "seasonalTouches", "tabLayout", "navigationLayout", "sidebarAccountsOpen", "moreToolsDisplay", "language", "skipSplash",
         "fpsCap", "lowGraphics", "lighterRendering", "renderFlags", "autoSpread", "fairCap",
         "antiAfk", "autoRejoin", "autoRestartOnCrash", "minimizeOnLaunch", "muteOnLaunch",
         "windowLayout", "keepSpots", "closeToTray", "protectMain", "lockPurchases",
@@ -4220,6 +4247,9 @@ pub(crate) fn set_settings(app: &AppHandle, s: &App, patch: SettingsPatch) -> Re
     if let Some(m) = patch.mods_ack { v.mods_ack = m }
     if let Some(o) = patch.onboarded { v.onboarded = o }
     if let Some(l) = patch.tab_layout { v.tab_layout = l }
+    if let Some(l) = patch.navigation_layout { v.navigation_layout = l }
+    if let Some(open) = patch.sidebar_accounts_open { v.sidebar_accounts_open = open }
+    if let Some(display) = patch.more_tools_display { v.more_tools_display = display }
     if let Some(c) = patch.close_to_tray { v.close_to_tray = c }
     if let Some(s) = patch.skip_splash { v.skip_splash = s }
     if let Some(p) = patch.protect_main { v.protect_main = p }
@@ -4249,8 +4279,15 @@ pub(crate) fn set_settings(app: &AppHandle, s: &App, patch: SettingsPatch) -> Re
     }
     if let Some(a) = patch.auto_update { v.auto_update = a }
     if let Some(a) = patch.ask_browser_links { v.ask_browser_links = a }
-    let self_update = patch.self_update.filter(|&u| u != v.self_update);
-    if let Some(u) = self_update { v.self_update = u }
+    if let Some(u) = patch.self_update { v.self_update = u }
+    let auto_install_updates = patch.auto_install_updates.filter(|&on| on != v.auto_install_updates);
+    if let Some(on) = auto_install_updates { v.auto_install_updates = on }
+    if let Some(mode) = patch.tuner_mode { v.tuner_mode = mode }
+    if let Some(target) = patch.tuner_target { v.tuner_target = target }
+    if let Some(alerts) = patch.tuner_alerts { v.tuner_alerts = alerts }
+    if let Some(enabled) = patch.frame_telemetry { v.frame_telemetry = enabled }
+    let local_mcp = patch.local_mcp.filter(|mode| *mode != v.local_mcp);
+    if let Some(mode) = local_mcp { v.local_mcp = mode; }
     let presence_changed = patch.discord_presence.is_some_and(|p| p != v.discord_presence)
         || patch.discord_rpc.as_ref().is_some_and(|r| r != &v.discord_rpc);
     if let Some(p) = patch.discord_presence { v.discord_presence = p }
@@ -4338,8 +4375,11 @@ pub(crate) fn set_settings(app: &AppHandle, s: &App, patch: SettingsPatch) -> Re
     if reminders_changed { crate::instances::afk::settings_changed(); }
     if presence_changed { let _ = app.emit("settings://changed", ()); }
     crate::tray::refresh(app);
-    if let Some(u) = self_update {
-        crate::self_update::switched(app, u);
+    if auto_install_updates.is_some() {
+        s.self_update.wake();
+    }
+    if let Some(mode) = local_mcp {
+        s.mcp.changed(mode);
     }
     Ok(v)
 }

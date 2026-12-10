@@ -1,0 +1,62 @@
+.mcp-copy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.mcp-guide {
+  display: grid;
+  gap: 18px;
+  padding-inline-start: 20px;
+  max-inline-size: 620px;
+}
+
+.mcp-guide > li {
+  min-inline-size: 0;
+}
+
+.mcp-guide h3 {
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.mcp-guide img {
+  display: block;
+  inline-size: auto;
+  max-inline-size: 100%;
+  block-size: auto;
+  margin-block: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+}
+
+.mcp-guide pre {
+  margin-block: 8px;
+  padding: 8px 10px;
+  background: var(--surface-1);
+  border-radius: var(--r-sm);
+}
+
+.mcp-guide code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.mcp-activity {
+  display: grid;
+  gap: 6px;
+  color: var(--fg-2);
+  max-block-size: min(50vh, 320px);
+  overflow: auto;
+}
+
+.mcp-activity li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px 16px;
+  padding: 6px 8px;
+  background: var(--surface-2);
+  border-radius: var(--r-sm);
+}

@@ -8,6 +8,11 @@ import type { DiscordRpc } from "./DiscordRpc";
 import type { FlagScope } from "./FlagScope";
 import type { Look } from "./Look";
 import type { MemThrottle } from "./MemThrottle";
+import type { MoreToolsDisplay } from "./MoreToolsDisplay";
+import type { TunerMode } from "./TunerMode";
+import type { LocalMcpMode } from "./LocalMcpMode";
+import type { TunerTarget } from "./TunerTarget";
+import type { NavigationLayout } from "./NavigationLayout";
 import type { NumberFormat } from "./NumberFormat";
 import type { RenderFlags } from "./RenderFlags";
 import type { TabLayout } from "./TabLayout";
@@ -20,7 +25,7 @@ import type { WindowLayout } from "./WindowLayout";
  * App settings, stored as one JSON value. New fields need `#[serde(default)]` semantics,
  * which the struct-level default gives.
  */
-export type Settings = { theme: Theme, tabLayout: TabLayout, 
+export type Settings = { theme: Theme, tabLayout: TabLayout, navigationLayout: NavigationLayout, sidebarAccountsOpen: boolean, moreToolsDisplay: MoreToolsDisplay,
 /**
  * `#rrggbb`, or "" for the theme's own (monochrome).
  */
@@ -165,6 +170,10 @@ askBrowserLinks: boolean,
  * never installed without a click.
  */
 selfUpdate: boolean, 
+/**
+ * Download signed UnknownALT updates and install after the app becomes idle.
+ */
+autoInstallUpdates: boolean, tunerMode: TunerMode, tunerTarget: TunerTarget, tunerAlerts: boolean, frameTelemetry: boolean, localMcp: LocalMcpMode,
 /**
  * Discord Rich Presence through UnknownALT's registered application (`rpc`).
  */

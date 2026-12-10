@@ -228,11 +228,32 @@ pub enum WindowLayout {
 #[serde(rename_all = "lowercase")]
 #[ts(export)]
 pub enum TabLayout {
-    /// Accounts as tabs on Home, sections on the left.
+    /// Accounts as tabs on Home.
     #[default]
     Top,
-    /// Accounts listed on the left, sections as tabs along the top.
+    /// Accounts listed in a separate sidebar.
     Side,
+}
+
+/// Where UnknownALT's main navigation appears.
+#[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[serde(rename_all = "lowercase")]
+#[ts(export)]
+pub enum NavigationLayout {
+    #[default]
+    Top,
+    Sidebar,
+}
+
+/// How More Tools opens in the sidebar navigation.
+#[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[serde(rename_all = "lowercase")]
+#[ts(export)]
+pub enum MoreToolsDisplay {
+    #[default]
+    Auto,
+    Inline,
+    Menu,
 }
 
 #[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -329,6 +350,9 @@ pub enum WindowNames {
 pub struct Settings {
     pub theme: Theme,
     pub tab_layout: TabLayout,
+    pub navigation_layout: NavigationLayout,
+    pub sidebar_accounts_open: bool,
+    pub more_tools_display: MoreToolsDisplay,
     /// `#rrggbb`, or "" for the theme's own (monochrome).
     pub accent: String,
     pub number_format: NumberFormat,
@@ -426,6 +450,13 @@ pub struct Settings {
     /// Ask GitHub for a newer UnknownAlt at start and hourly (`self_update`); it is offered,
     /// never installed without a click.
     pub self_update: bool,
+    /// Download signed UnknownALT updates and install after the app becomes idle.
+    pub auto_install_updates: bool,
+    pub tuner_mode: TunerMode,
+    pub tuner_target: TunerTarget,
+    pub tuner_alerts: bool,
+    pub frame_telemetry: bool,
+    pub local_mcp: LocalMcpMode,
     /// Discord Rich Presence through UnknownALT's registered application (`rpc`).
     pub discord_presence: bool,
     /// What Discord rich presence shows (`rpc`): game name, alt count, elapsed timer, buttons,
@@ -742,6 +773,9 @@ impl Default for Settings {
         Self {
             theme: Theme::Dark,
             tab_layout: TabLayout::Top,
+            navigation_layout: NavigationLayout::Top,
+            sidebar_accounts_open: true,
+            more_tools_display: MoreToolsDisplay::Auto,
             accent: "#8b5e3c".into(),
             number_format: NumberFormat::default(),
             look: Look::default(),
@@ -794,6 +828,12 @@ impl Default for Settings {
             auto_update: false,
             ask_browser_links: false,
             self_update: true,
+            auto_install_updates: false,
+            tuner_mode: TunerMode::Watch,
+            tuner_target: TunerTarget::Balanced,
+            tuner_alerts: false,
+            frame_telemetry: false,
+            local_mcp: LocalMcpMode::Off,
             discord_presence: true,
             discord_rpc: DiscordRpc::default(),
             online_count: false,
@@ -834,6 +874,12 @@ pub struct SettingsPatch {
     pub theme: Option<Theme>,
     #[ts(optional)]
     pub tab_layout: Option<TabLayout>,
+    #[ts(optional)]
+    pub navigation_layout: Option<NavigationLayout>,
+    #[ts(optional)]
+    pub sidebar_accounts_open: Option<bool>,
+    #[ts(optional)]
+    pub more_tools_display: Option<MoreToolsDisplay>,
     #[ts(optional)]
     pub accent: Option<String>,
     #[ts(optional)]
@@ -923,6 +969,12 @@ pub struct SettingsPatch {
     pub ask_browser_links: Option<bool>,
     #[ts(optional)]
     pub self_update: Option<bool>,
+    pub auto_install_updates: Option<bool>,
+    pub tuner_mode: Option<TunerMode>,
+    pub tuner_target: Option<TunerTarget>,
+    pub tuner_alerts: Option<bool>,
+    pub frame_telemetry: Option<bool>,
+    pub local_mcp: Option<LocalMcpMode>,
     #[ts(optional)]
     pub discord_presence: Option<bool>,
     #[ts(optional)]
@@ -1441,6 +1493,9 @@ pub struct ClientMetrics {
     pub gpu_pct: Option<f64>,
     /// Dedicated GPU memory, MB (None when Windows can't say).
     pub gpu_mem_mb: Option<f64>,
+    pub gpu_adapter: Option<String>,
+    pub presented_fps: Option<f64>,
+    pub fps_low: Option<f64>,
 }
 
 /// The Roblox bandwidth limit (`bandwidth_status`).
@@ -1721,6 +1776,21 @@ pub struct RobloxLauncher {
     pub current: bool,
 }
 
+#[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+#[ts(export)]
+pub enum TunerMode { Off, #[default] Watch, Auto }
+
+#[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+#[ts(export)]
+pub enum TunerTarget { Strict, #[default] Balanced, Relaxed }
+
+#[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+#[ts(export)]
+pub enum LocalMcpMode { #[default] Off, Read, Manage }
+
 /// UnknownAlt's own version and a newer published release, once found (`self_update`).
 #[derive(Serialize, TS, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -1730,13 +1800,15 @@ pub struct AppUpdate {
     pub current: String,
     /// The newer version (`x.y.z`); None when up to date or not checked yet.
     pub available: Option<String>,
-    #[ts(type = "\"unconfigured\" | \"idle\" | \"checking\" | \"available\" | \"preparing\" | \"downloading\" | \"verifying\" | \"installing\" | \"error\"")]
+    #[ts(type = "\"unconfigured\" | \"idle\" | \"checking\" | \"available\" | \"preparing\" | \"downloading\" | \"verifying\" | \"ready\" | \"waiting\" | \"installing\" | \"error\"")]
     pub state: String,
     #[ts(type = "number")]
     pub downloaded: u64,
     #[ts(type = "number | null")]
     pub total: Option<u64>,
     pub error: Option<String>,
+    #[ts(type = "number | null")]
+    pub last_checked_at: Option<i64>,
 }
 
 /// Where `roblox_install` is (`roblox://install`).

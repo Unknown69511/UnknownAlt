@@ -10,11 +10,12 @@ export function useAnchor() {
   return { name, style: { anchorName: name } as CSSProperties };
 }
 
-type Placement = "below-start" | "below-end" | "above-start";
+type Placement = "below-start" | "below-end" | "above-start" | "beside";
 const AREA: Record<Placement, string> = {
   "below-start": "block-end span-inline-end",
   "below-end": "block-end span-inline-start",
   "above-start": "block-start span-inline-end",
+  beside: "inline-end span-all",
 };
 
 /** A popover (menu, picker, small form) anchored to its trigger; it opens from the trigger's side.
@@ -46,11 +47,12 @@ export function Popover({ id, anchor, placement = "below-start", role, label, cl
       onKeyDown={role === "menu" ? menuKeys : undefined}
       onToggle={(e) => {
         const open = (e as unknown as ToggleEvent).newState === "open";
-        // A menu opens on its checked item, else its first: the arrows start from there.
+        // A menu opens on its current or checked item, else its first.
         const menu = e.currentTarget;
         if (open && role === "menu")
           requestAnimationFrame(() => {
-            const item = menu.querySelector<HTMLElement>("[role^=menuitem][aria-checked=true]:not(:disabled)") ?? menu.querySelector<HTMLElement>(".menu-item:not(:disabled), [role^=menuitem]:not(:disabled)");
+            if (!menu.isConnected || !menu.matches(":popover-open")) return;
+            const item = menu.querySelector<HTMLElement>("[role^=menuitem]:is([aria-current=page], [aria-checked=true]):not(:disabled)") ?? menu.querySelector<HTMLElement>(".menu-item:not(:disabled), [role^=menuitem]:not(:disabled)");
             item?.focus({ preventScroll: true });
             // In a long menu the checked item may sit below its fold; the page itself must not scroll.
             item?.scrollIntoView({ block: "nearest" });
@@ -66,10 +68,11 @@ export function Popover({ id, anchor, placement = "below-start", role, label, cl
 const closeMenu = (e: MouseEvent<HTMLElement>) => e.currentTarget.closest<HTMLElement>("[popover]")?.hidePopover();
 
 /** A menu item; choosing it closes its menu. */
-export function MenuItem({ icon, danger, kbd, disabled, onSelect, children }: {
+export function MenuItem({ icon, danger, kbd, current, disabled, onSelect, children }: {
   icon?: IconName;
   danger?: boolean;
   kbd?: string;
+  current?: boolean;
   disabled?: boolean;
   onSelect: () => void;
   children: ReactNode;
@@ -79,6 +82,7 @@ export function MenuItem({ icon, danger, kbd, disabled, onSelect, children }: {
       type="button"
       role="menuitem"
       className="menu-item"
+      aria-current={current ? "page" : undefined}
       data-danger={danger || undefined}
       disabled={disabled}
       onClick={(e) => {

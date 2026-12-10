@@ -140,13 +140,17 @@ export const useSystemRam = () => useQuery({ queryKey: qk.system, queryFn: api.s
 /** How busy the whole PC is; polled like the metrics. */
 export const useSystemUsage = (enabled: boolean) =>
   useQuery({ queryKey: qk.system, queryFn: api.systemUsage, enabled, staleTime: 0, refetchInterval: 2000, refetchIntervalInBackground: false });
-/** While the lock is wanted but not held, asks again every 5 s (Roblox may have been closed);
- * so too after a failed read, which would otherwise stay unknown. */
+/** Recheck visible blockers until Roblox exits, even when multi-instance is disabled or already held. */
 export const useMultiStatus = () =>
   useQuery({
     queryKey: qk.multi,
     queryFn: api.multiInstanceStatus,
-    refetchInterval: (q) => (q.state.status === "error" || (q.state.data?.enabled && !q.state.data.active) ? 5000 : false),
+    refetchOnWindowFocus: "always",
+    refetchInterval: (q) => {
+      const status = q.state.data;
+      if (status?.blockedBy.length) return 2500;
+      return q.state.status === "error" || (status?.enabled && !status.active) ? 5000 : false;
+    },
     refetchIntervalInBackground: false,
   });
 

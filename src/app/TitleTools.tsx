@@ -7,13 +7,13 @@ import { OwnedUpdateButton, type OwnedUpdateControl } from "../features/update/O
 
 /** The title bar's own keys: refresh (as F5), the layout, the theme, and the vault (a lock key with a
  * master password, else the encryption's state). */
-export function TitleTools({ dark, onRefresh, update, onToggleTheme, sideTabs, onToggleTabs, onLock, vaultMode }: {
+export function TitleTools({ dark, onRefresh, update, onToggleTheme, accountsOpen, onToggleAccounts, onLock, vaultMode }: {
   dark: boolean;
   onRefresh?: () => void;
   update?: OwnedUpdateControl;
   onToggleTheme?: () => void;
-  sideTabs?: boolean;
-  onToggleTabs?: () => void;
+  accountsOpen?: boolean;
+  onToggleAccounts?: () => void;
   onLock?: () => void;
   vaultMode?: VaultMode;
 }) {
@@ -21,8 +21,9 @@ export function TitleTools({ dark, onRefresh, update, onToggleTheme, sideTabs, o
     <div className="title-tools">
       {onRefresh && <IconButton icon="refresh" label={t("ui.refresh")} shortcut="F5" onClick={onRefresh} />}
       {update && <OwnedUpdateButton update={update} />}
-      {onToggleTabs && (
-        <IconButton icon={sideTabs ? "layoutTop" : "layoutSide"} label={sideTabs ? t("ui.accountsTop") : t("ui.accountsSide")} onClick={onToggleTabs} />
+      {onToggleAccounts && (
+        <IconButton icon={accountsOpen ? "chevronsLeft" : "chevronsRight"} label={t(accountsOpen ? "ui.hideAccountSidebar" : "ui.showAccountSidebar")}
+          aria-expanded={accountsOpen} aria-controls="account-sidebar" onClick={onToggleAccounts} />
       )}
       {onToggleTheme && (
         <button type="button" className="wc" aria-label={dark ? t("ui.lightTheme") : t("ui.darkTheme")} data-tip={dark ? t("ui.lightTheme") : t("ui.darkTheme")} onClick={onToggleTheme}>

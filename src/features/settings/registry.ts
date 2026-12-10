@@ -4,7 +4,7 @@
 import { LANGUAGES, t, type Key } from "../../i18n";
 import { motionPreference } from "../../ui/motion";
 import { RANGES } from "../../ui/ranges";
-import type { View } from "../../app/navigation";
+import { NAVIGATION_LAYOUTS, type View } from "../../app/navigation";
 import type { AntiAfk, DiscordEvents, DiscordRpc, Settings, VaultStatus } from "../../api";
 import type { MemThrottle } from "../../bindings/MemThrottle";
 import type { RenderFlags } from "../../bindings/RenderFlags";
@@ -96,6 +96,7 @@ const launching = { view: "settings", area: "launching" } as const;
 const appearance = { view: "settings", area: "appearance" } as const;
 const shortcuts = { view: "settings", area: "shortcuts" } as const;
 const security = { view: "settings", area: "security" } as const;
+const remote = { view: "settings", area: "remote", group: "mcp.group" } as const;
 const data = { view: "settings", area: "data" } as const;
 const about = { view: "settings", area: "about" } as const;
 const master = (c: Ctx) => c.vault.mode === "master";
@@ -181,8 +182,17 @@ const SETTINGS_ENTRIES: readonly Entry[] = [
     control: { kind: "segmented", options: [{ value: "detailed", label: "settings.densityDetailed" }, { value: "compact", label: "settings.densityCompact" }] },
   },
   {
-    id: "tabLayout", place: appearance, label: "settings.tabLayout", hint: "settings.tabLayoutHint", field: "tabLayout", aliases: ["sidebar", "rail", "tabs"],
-    control: { kind: "segmented", options: [{ value: "top", label: "settings.tabLayoutTop" }, { value: "side", label: "settings.tabLayoutSide" }] },
+    id: "navigationLayout", place: appearance, label: "settings.navigationLayout", hint: "settings.navigationLayoutHint", field: "navigationLayout", aliases: ["sidebar", "rail", "tabs"],
+    control: { kind: "segmented", options: NAVIGATION_LAYOUTS },
+  },
+  {
+    id: "moreToolsDisplay", place: appearance, label: "settings.moreToolsDisplay", hint: "settings.moreToolsDisplayHint",
+    field: "moreToolsDisplay", aliases: ["sidebar", "rail", "tools", "flyout"],
+    control: { kind: "segmented", options: [
+      { value: "auto", label: "settings.moreToolsAuto" },
+      { value: "inline", label: "settings.moreToolsInline" },
+      { value: "menu", label: "settings.moreToolsMenu" },
+    ] },
   },
   {
     id: "language", place: appearance, label: "settings.language", hint: "settings.languageHint", field: "language", aliases: ["lang", "translation", "locale"],
@@ -240,7 +250,24 @@ const SETTINGS_ENTRIES: readonly Entry[] = [
   { id: "browserData", place: data, label: "settings.browserData", hint: "settings.browserDataShort", more: "settings.browserDataHint", control: ACTION, aliases: ["captcha", "webview", "reset"] },
 
   { id: "rolimons", place: about, label: "settings.rolimons", hint: "settings.rolimonsShort", more: "settings.rolimonsHint", field: "rolimonsValues", control: SWITCH, invalidates: ["values", "market"], aliases: ["rolimons", "limiteds"] },
-  { id: "privateUpdates", place: about, label: "updates.privateTitle", hint: "updates.privateHint", control: CUSTOM, aliases: ["updates", "release"] },
+  { id: "privateUpdates", place: { view: "settings", area: "updates" }, label: "updates.privateTitle", hint: "updates.privateHint", control: CUSTOM, aliases: ["updates", "release"] },
+  { id: "autoInstallUpdates", place: { view: "settings", area: "updates" }, label: "updates.autoInstall", hint: "updates.autoInstallHint", field: "autoInstallUpdates", control: SWITCH },
+  { id: "tunerMode", place: { view: "settings", area: "performance" }, label: "tuner.mode", hint: "tuner.modeHint", field: "tunerMode", control: {
+    kind: "segmented", options: [{ value: "off", label: "common.off" }, { value: "watch", label: "tuner.watch" }, { value: "auto", label: "tuner.auto" }],
+  } },
+  { id: "tunerTarget", place: { view: "settings", area: "performance" }, label: "tuner.target", hint: "tuner.targetHint", field: "tunerTarget", control: {
+    kind: "segmented", options: [{ value: "strict", label: "tuner.strict" }, { value: "balanced", label: "tuner.balanced" }, { value: "relaxed", label: "tuner.relaxed" }],
+  } },
+  { id: "frameTelemetry", place: { view: "settings", area: "performance" }, label: "tuner.frames", hint: "tuner.framesHint", field: "frameTelemetry", control: SWITCH },
+  { id: "tunerAlerts", place: { view: "settings", area: "performance" }, label: "tuner.alerts", hint: "tuner.alertsHint", field: "tunerAlerts", control: SWITCH },
+  { id: "tuneNow", place: { view: "settings", area: "performance" }, label: "tuner.tuneNow", control: CUSTOM, aliases: ["benchmark", "fps", "main", "limit"] },
+  { id: "localMcp", place: remote, label: "mcp.title", hint: "mcp.hint", field: "localMcp", control: {
+    kind: "segmented", options: [{ value: "off", label: "common.off" }, { value: "read", label: "mcp.read" }, { value: "manage", label: "mcp.manage" }],
+  } },
+  { id: "localMcpConnection", place: remote, label: "mcp.connection", hint: "mcp.connectionHint", control: CUSTOM,
+    when: (ctx) => ctx.s.localMcp !== "off", fallback: "localMcp" },
+  { id: "localMcpActivity", place: remote, label: "mcp.activity", hint: "mcp.activityHint", control: CUSTOM },
+  { id: "localMcpGuide", place: remote, label: "mcp.guide", control: CUSTOM, aliases: ["tutorial", "ai agents", "codex", "claude code", "VS Code"] },
   { id: "exportPreferences", place: data, label: "privacy.exportPreferences", hint: "privacy.exportHint", control: ACTION },
   { id: "verifyCopy", place: about, label: "privacy.verifyCopy", hint: "privacy.verifyHint", control: ACTION },
   { id: "externalHosts", place: about, label: "privacy.connections", hint: "privacy.connectionsHint", control: ACTION },

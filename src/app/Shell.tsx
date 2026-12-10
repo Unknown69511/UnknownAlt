@@ -1,10 +1,11 @@
-import { lazy, startTransition, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, ViewTransition, type ComponentType } from "react";
+import { lazy, startTransition, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, ViewTransition, type ComponentType, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
+import { AnimatePresence, motion } from "motion/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { LoadFailed, toast, toastError } from "../ui/Toast";
 import { api, events, type Favourite, type SameServer, type Settings, type VaultStatus } from "../api";
 import { qk, useAccounts, useGroups, useInstances } from "../data";
-import { t } from "../i18n";
+import { isRtl, t } from "../i18n";
 import { AddAccountDialog, type Tab as AddTab } from "../features/accounts/AddAccountDialog";
 import { onReauthenticate, reauthenticate } from "../features/accounts/reauth";
 import { AccountRail } from "../features/dashboard/AccountRail";
@@ -24,16 +25,19 @@ import { overlayOpen } from "../ui/a11y";
 import { Button } from "../ui/Button";
 import { Island } from "../ui/island/Island";
 import type { IslandLeaf, IslandModel } from "../ui/island/model";
-import { markViewEntering } from "../ui/motion";
+import { DUR, EASE, markViewEntering, useMotionOff, useReducedMotionFlag } from "../ui/motion";
 import { Divider, usePanelWidth } from "../ui/Resizer";
 import { readStored, writeStored } from "../ui/stored";
 import { LiveActivities } from "./LiveActivities";
+import { NavigationRail } from "./NavigationRail";
+import { useNavigationSwap } from "./useNavigationSwap";
+import type { NavigationLayout } from "../bindings/NavigationLayout";
 import { useFollowedGameUpdates } from "../features/discover/store";
 import { useRobloxStatus } from "../features/discover/useRobloxStatus";
 import { useMainPlayActivity } from "../features/accounts/mainPlayActivity";
 import { useNotificationSources } from "../features/notifications/useNotificationSources";
 import { finishStartupNotices } from "../features/notifications/startup";
-import { MAIN_SECTIONS, requestNavigation, SECTION_ICON, SECTION_VIEW, SHORTCUT_VIEW, shortcutFor, TOOL_SECTIONS, useNavigationRequests, VIEW_NAME, type BrowseRequest, type Request, type Section, type View } from "./navigation";
+import { accountSidebarOpen, MAIN_SECTIONS, requestNavigation, SECTION_ICON, SECTION_VIEW, SHORTCUT_VIEW, shortcutFor, TOOL_SECTIONS, useNavigationRequests, VIEW_NAME, type BrowseRequest, type Request, type Section, type View } from "./navigation";
 
 // Home is the start; every other view is its own chunk, fetched once Home has painted.
 function lazyView<M, C extends ComponentType<any>>(load: () => Promise<M>, pick: (m: M) => C) {
@@ -60,6 +64,8 @@ const CommandPalette = lazy(() => import("./CommandPalette").then((m) => ({ defa
 const Onboarding = lazy(() => import("../features/onboarding/Onboarding").then(({ Onboarding }) => ({ default: Onboarding })));
 
 const MAIN = ".stage main";
+const navigationEnterFrom = (layout: NavigationLayout) =>
+  layout === "top" ? "0 -5px" : isRtl() ? "5px 0" : "-5px 0";
 /** Numbers Browse's asks; outlives the shell (a lock unmounts it), as Browse's "already followed" does. */
 let browseSeq = 0;
 
@@ -81,13 +87,14 @@ function readSameServer(): SameServer {
   return SAME_SERVERS.includes(raw as SameServer) ? (raw as SameServer) : "off";
 }
 
-/** What the shell shows once the vault is open: the island (in the title bar), the account rail in the
- * side layout, and one view at a time. Owns the state that must outlive a view: picked accounts, the
+/** The navigation, account panel and current view once the vault is open. Owns the state that must outlive a view: picked accounts, the
  * draft target, Home's tabs, a launch in flight. */
 export function Shell({ vault, settings, islandSlot, update }: { vault: VaultStatus; settings: Settings; islandSlot: HTMLElement | null; update: OwnedUpdateControl }) {
   useFollowedGameUpdates();
   useRobloxStatus();
   const nav = usePanelWidth("nav", 228, 180, 320);
+  const reduced = useReducedMotionFlag();
+  const motionOff = useMotionOff();
   const qc = useQueryClient();
   const accounts = useAccounts();
   useMainPlayActivity();
@@ -126,6 +133,13 @@ export function Shell({ vault, settings, islandSlot, update }: { vault: VaultSta
   useEffect(() => onReauthenticate((ids) => setReauthIds((opened) => opened.length ? opened : ids)), []);
   const [addOn, setAddOn] = useState<AddTab>("login");
   const phase = useSplashPhase();
+  const rail = useRef<HTMLElement>(null);
+  const getNavigationElement = useCallback((layout: NavigationLayout) =>
+    layout === "sidebar" ? rail.current : islandSlot, [islandSlot]);
+  const { shown: layout, changed: layoutChanged } = useNavigationSwap(
+    settings.navigationLayout, getNavigationElement, navigationEnterFrom,
+    phase !== "play" && !!islandSlot && !!accounts.data && !!groups.data,
+  );
   useEffect(() => {
     if (phase !== "gone" || !accounts.data || !groups.data || !islandSlot) return;
     const frame = requestAnimationFrame(() => finishStartupNotices());
@@ -377,29 +391,38 @@ export function Shell({ vault, settings, islandSlot, update }: { vault: VaultSta
     ],
   };
 
-  const side = settings.tabLayout === "side";
+  const sidebarLayout = layout === "sidebar";
+  const showAccounts = accountSidebarOpen(settings, layout);
+  const slide = reduced ? 0 : isRtl() ? 12 : -12;
+  const live = <LiveActivities accounts={accounts.data} settings={settings} onPick={launchAs} />;
   return (
     <div className="shell">
       <span className="sr-only" aria-live="polite">{viewName}</span>
       {islandSlot &&
         phase !== "play" &&
-        createPortal(<Island model={model} live={<LiveActivities accounts={accounts.data} settings={settings} onPick={launchAs} />} />, islandSlot)}
+        createPortal(sidebarLayout ? <div className="sidebar-live">{live}</div> : <Island model={model} live={live} layoutSwitch={layoutChanged} />, islandSlot)}
+      {sidebarLayout && <NavigationRail ref={rail} model={model} moreToolsDisplay={settings.moreToolsDisplay} />}
       {/* Where a launch button's pill flies from into the island; outlives the view that launched. */}
       <LaunchFlight />
-      {side && (
-        <>
-          <AccountRail
-            width={nav.width}
-            accounts={accounts.data}
-            instances={instances}
-            home={homeTabs}
-            onHome={view === "dashboard"}
-            onOpen={() => go("dashboard")}
-            onAdd={() => openAdd()}
-          />
-          <Divider panel={nav} side="left" label={t("app.sidebarWidth")} />
-        </>
-      )}
+      <div id="account-sidebar" className="account-sidebar" data-open={showAccounts || undefined} inert={!showAccounts}
+        style={{ "--account-sidebar-preference": `${nav.width}px` } as CSSProperties}>
+        <AnimatePresence initial={false}>
+          {showAccounts && (
+            <motion.div className="account-sidebar-content" initial={{ opacity: 0, x: slide }} animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: slide }} transition={{ duration: motionOff ? 0 : (reduced ? DUR.fast : DUR.base) / 1000, ease: EASE.out }}>
+              <AccountRail
+                accounts={accounts.data}
+                instances={instances}
+                home={homeTabs}
+                onHome={view === "dashboard"}
+                onOpen={() => go("dashboard")}
+                onAdd={() => openAdd()}
+              />
+              <Divider panel={nav} side="left" label={t("app.sidebarWidth")} />
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
       <div className="stage">
       {(view === "dashboard" || view === "accounts") && accounts.data.some((a) => a.status === "invalid" || a.status === "challenged") &&
         <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2">

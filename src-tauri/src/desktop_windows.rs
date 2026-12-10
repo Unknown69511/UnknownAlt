@@ -1,5 +1,6 @@
 mod browse;
 mod farm;
+mod frame_telemetry;
 mod store_package;
 mod activity;
 mod automatic_backup;
@@ -15,6 +16,7 @@ mod management;
 mod main_mode;
 mod main_overlay;
 mod main_play;
+mod mcp_local;
 mod model;
 mod mods;
 mod network;
@@ -32,6 +34,7 @@ mod storage;
 mod tray;
 mod taskbar_shortcuts;
 mod troubleshooter;
+mod tuner;
 mod vault;
 mod watch;
 mod watchdog;
@@ -67,6 +70,8 @@ pub struct App {
     pub multi: instances::multi::Multi,
     pub limiter: instances::limits::Limiter,
     pub metrics: instances::metrics::Sampler,
+    pub tuner: tuner::Runtime,
+    pub mcp: mcp_local::Runtime,
     pub bulk: launcher::bulk::Bulk,
     pub discord: discord::Discord,
     pub update: launcher::update::Updater,
@@ -546,6 +551,8 @@ fn init(app: &TauriApp, data_dir: &Path, moved_from: Option<&Path>) -> std::resu
         multi,
         limiter: instances::limits::Limiter::new(),
         metrics: instances::metrics::Sampler::new(),
+        tuner: tuner::Runtime::default(),
+        mcp: mcp_local::Runtime::default(),
         bulk: launcher::bulk::Bulk::new(),
         discord: discord::Discord::new(),
         update: launcher::update::Updater::new(),
@@ -626,8 +633,10 @@ fn init(app: &TauriApp, data_dir: &Path, moved_from: Option<&Path>) -> std::resu
             launcher::update::spawn(handle.clone());
             remind_bandwidth(handle.clone());
             watchdog::spawn(handle.clone());
+            tuner::spawn(handle.clone());
         }
         self_update::spawn(handle.clone());
+        mcp_local::spawn(handle.clone());
     });
     // Non-blocking startup sweeps: keep the main thread free so the window opens immediately.
     let sweep_app = app.handle().clone();
@@ -644,6 +653,7 @@ fn init(app: &TauriApp, data_dir: &Path, moved_from: Option<&Path>) -> std::resu
                 webview::sweep_orphan_profiles(&sweep_dir, &accounts.iter().map(|a| a.id).collect::<Vec<_>>());
             }
             mods::library::sweep(&s.db);
+            if !isolated_fixture { mods::runtime::sweep_stale(); }
             match s.db.prune_cache(commands::now_ms()) {
                 Ok(0) => {}
                 Ok(n) => log::info!("cache: {n} old rows dropped"),
@@ -908,6 +918,12 @@ fn main() {
             automatic_backup::automatic_backup_now,
             automatic_backup::automatic_backups_open,
             management::management_status,
+            tuner::tuner_status,
+            tuner::tuner_start,
+            tuner::tuner_cancel,
+            tuner::tuner_apply_suggestion,
+            frame_telemetry::tuner_install_recorder,
+            mcp_local::local_mcp_connection,
             management::management_pause,
             main_mode::main_prefs,
             main_mode::main_save_prefs,

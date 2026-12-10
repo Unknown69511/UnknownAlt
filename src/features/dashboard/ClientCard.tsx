@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "motion/react";
 import { api, type AccountSummary, type Instance } from "../../api";
 import { qk, useClientMetrics, useGroups, useSystemRam, withGroupDefaults } from "../../data";
+import { frameNumber } from "../performance/Tuner";
 import { isRtl, t } from "../../i18n";
 import { Button, IconButton } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
@@ -91,6 +92,14 @@ function Usage({ id }: { id: string }) {
         <span className="home-mini-label">{t("home.memory")}</span>
         <Meter value={m && ram ? m.memoryMb : null} max={ram || 1} label={commit ?? t("home.memory")} className="home-mini-bar" />
         <Num value={m?.memoryMb} format={mb} />
+      </span>
+      <span className="home-mini">
+        <span className="home-mini-label">{t("tuner.fps")}</span>
+        <span>{frameNumber(m?.presentedFps)}</span>
+      </span>
+      <span className="home-mini">
+        <span className="home-mini-label">{t("tuner.low")}</span>
+        <span>{frameNumber(m?.fpsLow)}</span>
       </span>
     </div>
   );

@@ -150,6 +150,9 @@ impl Sampler {
                 read_bps: rate(|r| r.read),
                 write_bps: rate(|r| r.write),
                 gpu_pct: of(&usage.pct, *pid).map(|p| p.min(100.0)),
+                gpu_adapter: usage.adapters.get(pid).cloned(),
+                presented_fps: None,
+                fps_low: None,
                 gpu_mem_mb: of(&usage.mem_mb, *pid),
             });
             last.insert(id.clone(), Last { at: now, t0: *t0, r });
@@ -170,7 +173,7 @@ impl Sampler {
             at.elapsed() < if usage.pct.is_some() || gpu.is_none() { GPU_CACHE } else { CACHE }
         });
         if !fresh {
-            let usage = gpu.as_ref().map_or(Usage { pct: None, mem_mb: None }, Gpu::read);
+            let usage = gpu.as_ref().map_or_else(Usage::default, Gpu::read);
             *sample = Some((Instant::now(), usage));
         }
         sample

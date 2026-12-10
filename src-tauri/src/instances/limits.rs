@@ -564,11 +564,13 @@ pub fn plan_now(s: &crate::App, v: &Settings, clients: &[(String, u32, u64, Limi
     let mut dedicated = Vec::new();
     let mut alts = Vec::new();
     let mut smart = false;
+    let mut active_main = None;
     for (id, pid, start, manual) in clients {
         let inst = s.tracker.get(id);
         if let Some(inst) = inst.as_ref().filter(|i| Some(i.account_id) == main) {
             let prefs = crate::main_mode::prefs(&s.db, inst.account_id).unwrap_or_default();
             smart |= prefs.smart_priority && inst.state == crate::model::InstanceState::InGame;
+            if !inst.held && inst.state == crate::model::InstanceState::InGame { active_main = Some(id.as_str()); }
             let limits = if inst.held { Limits::default() } else {
                 inst.main_game.as_ref().map_or_else(|| prefs.tuning().limits(), |game| game.tuning.limits())
             };
@@ -618,8 +620,61 @@ pub fn plan_now(s: &crate::App, v: &Settings, clients: &[(String, u32, u64, Limi
             }
         }
     }
+    let step = s.tuner.step(v, active_main);
+    if step > 0 {
+        let base = fair_cap((clients.len() as u32).saturating_add(1), cores);
+        let cap = match step { 1 => base.saturating_mul(2).min(85), 2 => base, _ => (base / 2).max(3).min(base) };
+        for (id, pid, _, limits) in &mut alt_plan {
+            let automatic = clients.iter().find(|c| c.0 == *id).is_some_and(|c| c.3 == Limits::default());
+            if automatic && front != Some(*pid) && !free.contains(id) && !loading.contains(id) && !own.contains_key(id) {
+                limits.cpu_cap = Some(throttle_cap(limits.cpu_cap, cap));
+                if step >= 2 { limits.eco = true; }
+                if step == 3 && limits.affinity.is_none() {
+                    limits.affinity = efficiency_affinity();
+                }
+            }
+        }
+    }
     dedicated.extend(alt_plan);
     dedicated
+}
+
+// Only use the affinity representation the limiter can express. Windows still decides placement
+// on homogeneous or multi-group machines and when a client has its own affinity.
+fn efficiency_affinity() -> Option<u64> {
+    static MASK: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
+    *MASK.get_or_init(|| {
+        use windows::Win32::System::SystemInformation::{CpuSetInformation, GetSystemCpuSetInformation, SYSTEM_CPU_SET_INFORMATION};
+        let mut size = 0;
+        unsafe { let _ = GetSystemCpuSetInformation(None, 0, &mut size, None, None); }
+        if size == 0 || size > 65_536 { return None; }
+        let mut buffer = vec![0u64; (size as usize).div_ceil(8)];
+        let mut used = size;
+        let ptr = buffer.as_mut_ptr().cast::<SYSTEM_CPU_SET_INFORMATION>();
+        if !unsafe { GetSystemCpuSetInformation(Some(ptr), size, &mut used, None, None) }.as_bool() || used > size {
+            return None;
+        }
+        let mut rows = Vec::new();
+        let mut offset = 0;
+        while offset + std::mem::size_of::<SYSTEM_CPU_SET_INFORMATION>() <= used as usize {
+            // Each record's size comes from Windows and we advance within the checked buffer.
+            let row = unsafe { buffer.as_ptr().cast::<u8>().add(offset).cast::<SYSTEM_CPU_SET_INFORMATION>().read_unaligned() };
+            let stride = row.Size as usize;
+            if stride < std::mem::size_of::<SYSTEM_CPU_SET_INFORMATION>() || offset + stride > used as usize { return None; }
+            if row.Type == CpuSetInformation {
+                let cpu = unsafe { row.Anonymous.CpuSet };
+                if cpu.Group != 0 || cpu.LogicalProcessorIndex >= 64 { return None; }
+                if unsafe { cpu.Anonymous1.AllFlags } & 2 == 0 {
+                    rows.push((cpu.EfficiencyClass, 1u64 << cpu.LogicalProcessorIndex));
+                }
+            }
+            offset += stride;
+        }
+        let efficient = rows.iter().map(|(class, _)| *class).min()?;
+        if !rows.iter().any(|(class, _)| *class > efficient) { return None; }
+        let mask = rows.into_iter().filter(|(class, _)| *class == efficient).fold(0u64, |mask, (_, bit)| mask | bit);
+        (mask.count_ones() >= 2).then_some(mask)
+    })
 }
 
 /// The limits each running client gets (`clients` as `Tracker::clients`, with the limits the

@@ -1,3 +1,13 @@
+# UnknownALT 1.2.25
+
+- Fix launch blocks caused by an idle Roblox tray process. UnknownALT verifies live Player processes in the current Windows session, keeps sign-in protection for regular games including minimized windows, and rechecks on Retry or after Roblox exits.
+- Add opt-in automatic installation in Settings → Updates. UnknownALT downloads and verifies the update in the background, waits until the app is idle and managed clients are closed, then restarts. Settings shows update progress and the last check.
+- Add MAIN Tuner with Off, Watch and Auto modes, three targets, Quick Check and Find My Limit. Auto adjusts eligible background alts in steps. Optional Windows frame telemetry adds measured FPS, 1% lows, and a frame-time graph for MAIN.
+- Add a Sidebar layout, a one-click layout switch next to Discord, and Auto, Inline list and Menu choices for More Tools. Navigation transitions follow the motion setting.
+- Add opt-in local MCP with Read and Manage permissions, setup examples, and an agent activity view under Settings → Remote. Saved credentials stay in the vault.
+- Show an action when Roblox requires account verification, and pause automatic attempts for that account until it can be used again.
+- Confirm manual vault locking and keep the original background snow and winter startup logo with the existing Seasonal Touches schedule.
+
 # UnknownALT 1.2.24
 
 - Ctrl+K now groups pages, actions, accounts, settings, clients, favourites and recent games. Results use the matching app icons, Roblox game artwork or account avatars. Search stays local.

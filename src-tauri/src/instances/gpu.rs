@@ -10,6 +10,7 @@ use windows::Win32::System::Performance::{
     PdhGetFormattedCounterArrayW, PdhOpenQueryW,
 };
 use windows::core::{PCWSTR, w};
+use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory1, DXGI_ADAPTER_DESC1, DXGI_ADAPTER_FLAG_SOFTWARE, IDXGIFactory1};
 
 const OK: u32 = 0;
 const MB: f64 = 1024.0 * 1024.0;
@@ -48,17 +49,20 @@ fn busiest_engine<'a>(items: impl Iterator<Item = (&'a str, f64)>) -> HashMap<u3
 }
 
 /// Each process's GPU use now; a map is None while its counter has no values.
+#[derive(Default)]
 pub struct Usage {
     /// The busiest engine's utilization, percent.
     pub pct: Option<HashMap<u32, f64>>,
     /// Dedicated GPU memory, MB.
     pub mem_mb: Option<HashMap<u32, f64>>,
+    pub adapters: HashMap<u32, String>,
 }
 
 pub struct Gpu {
     query: PDH_HQUERY,
     engine: PDH_HCOUNTER,
     memory: PDH_HCOUNTER,
+    adapters: HashMap<(u32, u32), String>,
 }
 
 // SAFETY: PDH handles aren't tied to a thread; `Sampler` keeps this behind a mutex.
@@ -94,7 +98,9 @@ impl Gpu {
             }
             return None;
         }
-        Some(Gpu { query, engine, memory })
+        let adapters = adapters().into_iter().map(|d|
+            ((d.AdapterLuid.HighPart as u32, d.AdapterLuid.LowPart), adapter_name(&d))).collect();
+        Some(Gpu { query, engine, memory, adapters })
     }
 
     pub fn read(&self) -> Usage {
@@ -102,31 +108,53 @@ impl Gpu {
         let collected = unsafe { PdhCollectQueryData(self.query) };
         if collected != OK {
             log::debug!("GPU counters not collected (PDH {collected:#x})");
-            return Usage { pct: None, mem_mb: None };
+            return Usage::default();
         }
+        let engines = values(self.engine, |items| items.map(|(name, value)| (name.to_owned(), value)).collect::<Vec<_>>());
         Usage {
-            pct: values(self.engine, |items| busiest_engine(items)),
+            pct: engines.as_ref().map(|rows| busiest_engine(rows.iter().map(|(name, value)| (name.as_str(), *value)))),
             mem_mb: values(self.memory, |items| by_pid(items.map(|(n, v)| (n, v / MB)))),
+            adapters: engines.as_deref().map_or_else(HashMap::new, |rows| active_adapters(rows, &self.adapters)),
         }
     }
+}
+
+fn active_adapters(rows: &[(String, f64)], adapters: &HashMap<(u32, u32), String>) -> HashMap<u32, String> {
+    let hex = |s: &str| u32::from_str_radix(s.strip_prefix("0x")?, 16).ok();
+    let mut active = HashMap::<u32, (&String, f64)>::new();
+    for (name, value) in rows.iter().filter(|(_, value)| *value > 0.0) {
+        let Some(pid) = pid_of(name) else { continue; };
+        let Some((_, luid)) = name.split_once("_luid_") else { continue; };
+        let mut parts = luid.split('_');
+        let (Some(hi), Some(lo)) = (parts.next().and_then(hex), parts.next().and_then(hex)) else { continue; };
+        let Some(adapter) = adapters.get(&(hi, lo)) else { continue; };
+        let selected = active.entry(pid).or_insert((adapter, *value));
+        if *value > selected.1 { *selected = (adapter, *value); }
+    }
+    active.into_iter().map(|(pid, (adapter, _))| (pid, adapter.clone())).collect()
+}
+
+fn adapter_name(desc: &DXGI_ADAPTER_DESC1) -> String {
+    let len = desc.Description.iter().position(|&c| c == 0).unwrap_or(desc.Description.len());
+    String::from_utf16_lossy(&desc.Description[..len]).trim().to_owned()
 }
 
 /// The graphics card with the most dedicated video memory, and that memory in MB; software
 /// renderers left out. None when Windows lists none.
 pub fn adapter() -> Option<(String, f64)> {
-    use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory1, DXGI_ADAPTER_FLAG_SOFTWARE, IDXGIFactory1};
+    adapters().into_iter().max_by_key(|d| d.DedicatedVideoMemory)
+        .map(|d| (adapter_name(&d), d.DedicatedVideoMemory as f64 / MB))
+}
+
+fn adapters() -> Vec<DXGI_ADAPTER_DESC1> {
     // SAFETY: plain COM calls on interfaces this function owns; the loop ends at the first index Windows refuses.
     unsafe {
-        let factory: IDXGIFactory1 = CreateDXGIFactory1().inspect_err(|e| log::debug!("no DXGI factory: {e}")).ok()?;
+        let Ok(factory): windows::core::Result<IDXGIFactory1> = CreateDXGIFactory1() else { return Vec::new(); };
         (0..)
             .map_while(|i| factory.EnumAdapters1(i).ok())
             .filter_map(|a| a.GetDesc1().ok())
             .filter(|d| d.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 == 0)
-            .max_by_key(|d| d.DedicatedVideoMemory)
-            .map(|d| {
-                let len = d.Description.iter().position(|&c| c == 0).unwrap_or(d.Description.len());
-                (String::from_utf16_lossy(&d.Description[..len]).trim().to_owned(), d.DedicatedVideoMemory as f64 / MB)
-            })
+            .collect()
     }
 }
 
